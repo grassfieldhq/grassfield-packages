@@ -21,7 +21,8 @@ fi
 fails=0 checks=0
 expect() { local d=$1; shift; checks=$((checks + 1)); if "$@"; then echo "PASS: $d"; else echo "FAIL: $d"; fails=$((fails + 1)); fi; }
 install -m644 /p/build/pacman.conf /etc/pacman.conf
-{ pacman-key --init && pacman-key --populate archlinux && pacman -Syu --noconfirm --needed git python diffutils; } >/tmp/setup.log 2>&1 ||
+{ pacman-key --init && pacman-key --populate archlinux && /p/scripts/omarchy-trust.sh &&
+  pacman -Syu --noconfirm --needed git python diffutils; } >/tmp/setup.log 2>&1 ||
   { tail -n 20 /tmp/setup.log; exit 1; }
 
 echo "== notes.py: the channel's earlier releases from the tags"
