@@ -76,7 +76,7 @@ validity() { gpg --homedir /etc/pacman.d/gnupg --batch --no-tty --with-colons --
 
 say "an Omarchy stable machine (build/pacman.conf) with the tools of this test"
 install -m644 "$P/build/pacman.conf" /etc/pacman.conf
-{ pacman-key --init && pacman-key --populate archlinux &&
+{ pacman-key --init && pacman-key --populate archlinux && "$P/scripts/omarchy-trust.sh" &&
   pacman -Syu --noconfirm --needed base-devel git python polkit sudo; } >"$W/setup.log" 2>&1 || { tail -n 20 "$W/setup.log"; exit 1; }
 pacman -Q pacman pacman-contrib gnupg polkit git python 2>/dev/null | tr '\n' ' '; echo
 

@@ -355,7 +355,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD/$REL:/release:ro" "$IMAGE" bash -euo pipefail -c '
             install -m644 /packages/build/pacman.conf /etc/pacman.conf
-            { pacman-key --init && pacman-key --populate archlinux && pacman -Syu --noconfirm --needed python; } >/dev/null
+            { pacman-key --init && pacman-key --populate archlinux && /packages/scripts/omarchy-trust.sh &&
+              pacman -Syu --noconfirm --needed python; } >/dev/null
             mkdir -p "/tmp/t/releases/$0" && cp -r /release "/tmp/t/releases/$0/$(basename "$1")"
             /packages/scripts/check-tree.sh --tree /tmp/t --trusted --keyring-src /packages/keyring' "$CHANNEL" "$REL"
       - name: Kept beside the channels, never under a pointer, its database last (the publisher reads a complete one)
