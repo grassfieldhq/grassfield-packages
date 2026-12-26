@@ -1,5 +1,5 @@
 # Grassfield packages — Current State
-Last updated: 2026-11-09
+Last updated: 2026-12-26
 
 ## Done
 - Repository created (private) with README, LICENSE (MIT), CLAUDE.md and this file.
@@ -463,6 +463,19 @@ Last updated: 2026-11-09
     and refuses any difference, so the signed file does not rest on the repack container alone.
     Open: the app containers keep the network (one container cannot cut it for cargo alone); the legal review of the
     licences is the owner's; a release rebuilds both apps in CI each time.
+- 2026-12-26, grassfield's usage audit (A6-05, A6-06, A10-03), branch `claude/adoring-goldberg-mzvdoy`, not pushed:
+  - `catalog/apps/`: the 20 apps that had none get their name and one sentence of ours, English and French; sources, ids and
+    categories unchanged. No icon: Arch's app data has one for these 20 (`archlinux-appstream-data` 20261017-1), and the rule gives
+    ours only to an app without metadata. Those 20 show the generic glyph until the Store has read that data (21.6 MB, fetched
+    from pacman's mirror after our catalog and checked).
+  - `catalog.yml` also runs every Monday: the same job, no secret; `publish.yml` is untouched.
+  - `grassfield-sanaga` pkgrel 2: also installs `assets/FONTS-LICENSE.md`, with or without it in the source (grassfield
+    ADR-0055 D-3).
+  - Tests, in a throwaway Arch chroot: `Ran 217 tests … OK (skipped=1)`, exit 0 (the skip needs docker); the three new tests
+    fail on `main`'s files; `catalog.py validate`: ok; both channels built, signed with a throwaway key and verified: ok; `pin-check.sh`
+    and `bump-app.sh --verify` on both apps: exit 0; the recipe's new line run on the pinned source installs the notice.
+    grassfield's own reader (`apps/store/src/catalog.cpp`, `storemodel.cpp`) reads the built file: 23 apps, none dropped.
+  - Not run: `check-env` and its facts (CI's `check` job does), the package builds, `tests/e2e.sh`, the workflow itself.
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
@@ -505,7 +518,16 @@ Last updated: 2026-11-09
 - The tag poll's real latency depends on GitHub's scheduler (hours here); see the 2026-11-04/05 entry.
 
 ## Open questions (owner)
-- None for the catalog. The owner's decisions of 2026-10-27 (legal review with the integrator, recorded on grassfield PR
+- **The date of an unchanged catalog** (2026-12-26; grassfield's usage audit, A6-06). The Store calls a catalog older than 30 days
+  old, in its settings, and the publisher leaves an unchanged one alone, so its date moves only when we change something. Either:
+  1. as today: the date says when the catalog last changed, and the weekly check says it still holds;
+  2. the publisher publishes an unchanged catalog again once the published one is two weeks old, and `publish.yml` also starts
+     twice a month: ADR-0037 g.2 is amended first in grassfield, and each start asks the approval of both channels.
+     Recommended: a date that moves also tells a Store that it is not being served an old copy.
+- **Icons of the three apps without metadata** (Heroic Games Launcher, Spotify, Visual Studio Code): the Store shows its
+  generic glyph for them until they are installed. A publisher's icon is allowed (ST10) with its licence and origin, marked "needs
+  legal review", and needs that review before it is published. None is added.
+- Settled before. The owner's decisions of 2026-10-27 (legal review with the integrator, recorded on grassfield PR
   #25 and in grassfield ADR-0037 e.10; the full list in grassfield's legal dossier) settle the two questions that were
   here:
   - the section names stay as they are (Discover, Create, Work, Play, Develop): a risk the owner accepts;
@@ -519,6 +541,9 @@ Last updated: 2026-11-09
   main only) with the signing key and storage secrets, the Worker and its routes. The integrator may tag, approve the
   publish runs and deploy the Worker after the reviews pass (owner delegation of 2026-11-04); announcing stays the owner's.
 - Optional: a token secret in grassfield for an immediate build on a tag.
+- After the merge of `claude/adoring-goldberg-mzvdoy` (2026-12-26): approve `publish-beta` of the run that the merge starts (the
+  catalog with every name and sentence, dated that day). `grassfield-sanaga` 0.6.0.r204.g67b0296-2 comes with the next build of a
+  grassfield tag, and the approvals of that build.
 
 ## Next
 - The integrator's review of step 3c part 3's half (this branch's PR, Get Flatpak's command pinned), with grassfield's
