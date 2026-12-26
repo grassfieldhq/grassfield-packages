@@ -89,6 +89,26 @@ release build and stops with "this tag does not go to ...": approve or reject it
 8. Stable, after the legal review: the same with a plain `vX.Y.Z` tag (it goes to stable and beta), and `base` and `Server`
    pointing at `stable`.
 
+## The catalog, every week
+
+`catalog.yml` builds and checks the catalog every Monday (04:41 UTC, later when GitHub is busy), as on each pull request: the same
+job, no secret, a throwaway key. It shows that the catalog still fits what it names (the packages of Omarchy's stable mirror, Arch's
+app data), and publishes nothing. What it asks of the owner:
+
+- **A red run** (GitHub mails it): the catalog names something that moved. The run's log says which app; the repair is a pull
+  request here.
+- **A new Omarchy release does not turn it red.** The pins are checked against the release `catalog/omarchy.lock` names, never against
+  the one people have. Once an installed Omarchy's files differ from the pins, the Store refuses the setups, the AUR and "Get Flatpak…"
+  until the pins move (`catalog/README.md`, "the pins"; what is open: `docs/STATE.md`).
+- **A change to publish**: merging it to `main` starts `publish.yml`, which waits for the approval of each channel, as before.
+  Approve `publish-beta` to publish it; `publish-stable` ends at "nothing to publish" while no release is built for it. A run that waits
+  for its approval holds its channel: the next one (another merge, a release) waits behind it until it is approved, rejected or cancelled.
+- **After 60 days without activity** GitHub stops scheduled runs: a push, or "Run workflow" on `catalog`, starts them again.
+
+A week without a change leaves the published catalog and its date as they are: the publisher compares the content without the
+serial and the build time (ADR-0037 g.2), so the Store's settings call the catalog old after 30 days. Whether it should be
+published again with a new date is an open question to the owner (`docs/STATE.md`).
+
 ## Availability: the Worker's request quota (an owner decision, not coded)
 
 The Worker runs on Cloudflare's free plan: about 100,000 requests a day. Past that, requests the Worker would answer fail,

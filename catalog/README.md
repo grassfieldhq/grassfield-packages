@@ -17,10 +17,12 @@ until the owner decides (CLAUDE.md).
 ## Adding an app
 1. Pick its source, in this order when it has several: an Omarchy setup (it configures what Omarchy configures), an Arch or
    `[omarchy]` package, Flathub, the AUR.
-2. Write `apps/<id>.json`:
+2. Write `apps/<id>.json`. Every app has its `name` and its `summary` (one sentence of ours, English and French; a test checks
+   it): the Store shows them before Arch's app data is read, or when it cannot be. A name that is the same in French is
+   written once, in `en`.
    - a package: `{"id": "org.gimp.GIMP", "source": {"kind": "repo", "repo": "extra", "package": "gimp"},
-     "categories": ["graphics"]}`. Only packages that own an application entry (`/usr/share/applications/*.desktop`): the
-     Store can then remove whatever it installs (ADR-0037 SD1).
+     "name": {"en": "GIMP"}, "summary": {"en": "…", "fr": "…"}, "categories": ["graphics"]}`. Only packages that own an
+     application entry (`/usr/share/applications/*.desktop`): the Store can then remove whatever it installs (ADR-0037 SD1).
    - an Omarchy setup: `install` and `remove` recipes (`omarchy-install-…`, `omarchy-remove-…`), their arguments, the
      `packages` that say it is installed, `changes` (what the recipe does, in plain words, written after reading it) and
      `removes` (the user data its removal deletes, when it deletes any). Recipes that sync pacman's databases or download
@@ -29,8 +31,8 @@ until the owner decides (CLAUDE.md).
      repository of Omarchy's stable mirror has (yay would install the repository's: list it as a `repo` app) and a name
      the AUR does not know. The Store builds it through Omarchy's `omarchy-pkg-aur-add` in Omarchy's terminal, with its
      warning every time (ADR-0037 b.2).
-   - an app without AppStream metadata (most `[omarchy]` packages, web apps): `name`, `summary`, `developer`, `license`,
-     `homepage`, and `desktopId` when the package has several entries.
+   - an app without AppStream metadata (most `[omarchy]` packages, web apps): also `developer`, `license`, `homepage`, and
+     `desktopId` when the package has several entries.
 3. Put it in a section or a category, then run the checks below.
 
 ## Texts
@@ -55,7 +57,8 @@ docker run --rm -v "$PWD":/src:ro -v <omarchy>:/omarchy:ro -v /tmp/facts:/out ar
 python3 -I tools/catalog.py check-env --facts /tmp/facts --omarchy <omarchy>
 ```
 CI (`.github/workflows/catalog.yml`) runs all of them, then builds both channels, signs them with a throwaway key made in
-its container, verifies them as the Store does, and keeps the result as an artifact for 7 days.
+its container, verifies them as the Store does, and keeps the result as an artifact for 7 days. It also runs every Monday, since
+what the catalog names moves without a change here; that run publishes nothing (`docs/first-run.md`, "The catalog, every week").
 
 ## A setup, or a new Omarchy release: the pins
 A setup runs Omarchy's own files: its recipe and everything the recipe calls or sources. So does an AUR package, through

@@ -1,1 +1,7 @@
-{"id": "org.kde.krita", "source": {"kind": "repo", "repo": "extra", "package": "krita"}, "categories": ["graphics"]}
+{
+  "id": "org.kde.krita",
+  "source": {"kind": "repo", "repo": "extra", "package": "krita"},
+  "name": {"en": "Krita"},
+  "summary": {"en": "Paint and draw, from a first sketch to a comic page.", "fr": "Peignez et dessinez, du premier croquis à la planche de BD."},
+  "categories": ["graphics"]
+}

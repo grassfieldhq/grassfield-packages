@@ -1,1 +1,7 @@
-{"id": "com.github.flxzt.rnote", "source": {"kind": "repo", "repo": "extra", "package": "rnote"}, "categories": ["graphics"]}
+{
+  "id": "com.github.flxzt.rnote",
+  "source": {"kind": "repo", "repo": "extra", "package": "rnote"},
+  "name": {"en": "Rnote"},
+  "summary": {"en": "Handwritten notes and sketches on an endless page.", "fr": "Notes manuscrites et croquis sur une page sans fin."},
+  "categories": ["graphics"]
+}

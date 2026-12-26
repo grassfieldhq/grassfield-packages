@@ -1,1 +1,7 @@
-{"id": "com.github.johnfactotum.Foliate", "source": {"kind": "repo", "repo": "extra", "package": "foliate"}, "categories": ["education"]}
+{
+  "id": "com.github.johnfactotum.Foliate",
+  "source": {"kind": "repo", "repo": "extra", "package": "foliate"},
+  "name": {"en": "Foliate"},
+  "summary": {"en": "Read e-books page by page or as one long scroll.", "fr": "Lisez vos livres numériques page par page ou d'un seul défilement."},
+  "categories": ["education"]
+}

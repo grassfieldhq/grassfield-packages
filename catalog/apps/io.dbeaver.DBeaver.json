@@ -1,1 +1,7 @@
-{"id": "io.dbeaver.DBeaver", "source": {"kind": "repo", "repo": "extra", "package": "dbeaver"}, "categories": ["developer-tools"]}
+{
+  "id": "io.dbeaver.DBeaver",
+  "source": {"kind": "repo", "repo": "extra", "package": "dbeaver"},
+  "name": {"en": "DBeaver"},
+  "summary": {"en": "Browse and edit databases of many kinds.", "fr": "Parcourez et modifiez des bases de données de toutes sortes."},
+  "categories": ["developer-tools"]
+}

@@ -1,1 +1,7 @@
-{"id": "net.thunderbird.Thunderbird", "source": {"kind": "repo", "repo": "extra", "package": "thunderbird"}, "categories": ["internet"]}
+{
+  "id": "net.thunderbird.Thunderbird",
+  "source": {"kind": "repo", "repo": "extra", "package": "thunderbird"},
+  "name": {"en": "Thunderbird"},
+  "summary": {"en": "Mail, calendars and contacts in one app.", "fr": "Courrier, calendriers et contacts dans une seule app."},
+  "categories": ["internet"]
+}

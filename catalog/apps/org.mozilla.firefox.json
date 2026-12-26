@@ -10,5 +10,7 @@
       "fr": "Installe Firefox, y ajoute la stratégie de navigateur d'Omarchy et active son mode Wayland pour votre compte."
     }
   },
+  "name": {"en": "Firefox"},
+  "summary": {"en": "Browse the web with protection against trackers.", "fr": "Naviguez sur le web avec une protection contre les pisteurs."},
   "categories": ["internet"]
 }

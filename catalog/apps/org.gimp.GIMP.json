@@ -1,1 +1,7 @@
-{"id": "org.gimp.GIMP", "source": {"kind": "repo", "repo": "extra", "package": "gimp"}, "categories": ["graphics"]}
+{
+  "id": "org.gimp.GIMP",
+  "source": {"kind": "repo", "repo": "extra", "package": "gimp"},
+  "name": {"en": "GIMP"},
+  "summary": {"en": "Retouch photos and compose images with layers.", "fr": "Retouchez vos photos et composez des images avec des calques."},
+  "categories": ["graphics"]
+}

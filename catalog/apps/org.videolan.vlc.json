@@ -1,1 +1,7 @@
-{"id": "org.videolan.vlc", "source": {"kind": "repo", "repo": "extra", "package": "vlc"}, "categories": ["photo-video"]}
+{
+  "id": "org.videolan.vlc",
+  "source": {"kind": "repo", "repo": "extra", "package": "vlc"},
+  "name": {"en": "VLC"},
+  "summary": {"en": "Play almost any video, music file or disc.", "fr": "Lisez presque toutes vos vidéos, vos musiques et vos disques."},
+  "categories": ["photo-video"]
+}

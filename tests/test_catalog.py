@@ -295,6 +295,17 @@ class Sources(unittest.TestCase):
         run = subprocess.run([sys.executable, "-I", tool, "aur-packages", "--src", self.src], capture_output=True, text=True)
         self.assertEqual((run.returncode, run.stdout), (0, "aur-tool\n"), run.stderr)
 
+    def test_every_app_of_the_catalog_has_its_name_and_its_sentence(self):
+        """grassfield's usage audit, A6-05: the Store shows them before Arch's app data is read, and when it cannot be."""
+        p = catalog.Problems()
+        obj, _ = catalog.load_sources(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "catalog"), p)
+        self.assertEqual(p.items, [])
+        self.assertTrue(obj["apps"])
+        for a in obj["apps"]:
+            with self.subTest(a["id"]):
+                self.assertTrue(a.get("name", {}).get("en"))  # a name is the same in every language, unless it has a French one
+                self.assertEqual(set(a.get("summary", {})), {"en", "fr"})
+
     def test_source_problems(self):
         os.rename(os.path.join(self.src, "apps", "aur-tool.json"), os.path.join(self.src, "apps", "other.json"))
         with open(os.path.join(self.src, "icons", "big.png"), "wb") as f:

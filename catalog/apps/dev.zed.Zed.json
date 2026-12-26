@@ -1,1 +1,7 @@
-{"id": "dev.zed.Zed", "source": {"kind": "repo", "repo": "extra", "package": "zed"}, "categories": ["developer-tools"]}
+{
+  "id": "dev.zed.Zed",
+  "source": {"kind": "repo", "repo": "extra", "package": "zed"},
+  "name": {"en": "Zed"},
+  "summary": {"en": "A fast code editor, to use alone or with others.", "fr": "Un éditeur de code rapide, en solo ou à plusieurs."},
+  "categories": ["developer-tools"]
+}

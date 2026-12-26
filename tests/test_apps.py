@@ -1262,6 +1262,23 @@ class Licenses(unittest.TestCase):
             self.assertIn("OFL", body)
             self.assertNotIn("cargo-license", body)  # no new tool
 
+    def test_sanaga_installs_the_notice_of_its_built_in_fonts(self):
+        """grassfield ADR-0055 D-3 (A10-03): the recipe's own line, run with the notice in the source and without it."""
+        line = [ln for ln in text("grassfield-sanaga/PKGBUILD").splitlines() if "FONTS-LICENSE.md" in ln]
+        self.assertEqual(len(line), 1)
+        for there in (True, False):
+            with self.subTest(there=there), tempfile.TemporaryDirectory() as tmp:
+                src, pkg = pathlib.Path(tmp, "src"), pathlib.Path(tmp, "pkg")
+                (src / "assets").mkdir(parents=True)
+                if there:
+                    (src / "assets/FONTS-LICENSE.md").write_text("OFL 1.1\n")
+                # As makepkg runs package(): any command that fails ends it.
+                subprocess.run(["bash", "-ec", f"pkgdir=$1 pkgname=grassfield-sanaga\n{line[0]}", "_", str(pkg)], cwd=src, check=True)
+                notice = pkg / "usr/share/licenses/grassfield-sanaga/FONTS-LICENSE.md"
+                self.assertEqual(notice.is_file(), there)
+                if there:
+                    self.assertEqual((notice.read_text(), notice.stat().st_mode & 0o777), ("OFL 1.1\n", 0o644))
+
     @unittest.skipUnless(shutil.which("cargo") and shutil.which("rustc"), "needs cargo (the CI container has none)")
     def test_the_listing_runs_on_a_small_crate(self):
         with tempfile.TemporaryDirectory() as tmp:
