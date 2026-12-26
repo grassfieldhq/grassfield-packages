@@ -2,9 +2,10 @@
 # owner decides, after the M5 legal review (CLAUDE.md). The catalog is signed here with a throwaway key made in this job's
 # container and gone with it; the artifact carries that key's public half so the result can be checked. No secret is read.
 #
-# Every Monday too, on main: what the catalog names moves without us (Omarchy's mirror, Arch's app data, the pinned files), so a
-# week without a change here still builds and checks it, and a run that fails is mailed to the owner. That run publishes nothing:
-# publish.yml does, behind the owner's approval, and leaves a catalog whose content did not change as it is (docs/first-run.md).
+# Every Monday too, on main: what the catalog names moves without us (Omarchy's stable mirror, Arch's app data), so a week without a
+# change here still builds and checks it, and a run that fails is mailed to the owner. The pinned Omarchy files are those of the release
+# catalog/omarchy.lock names: a newer Omarchy does not turn it red. That run publishes nothing: publish.yml does, behind the owner's
+# approval, and leaves a catalog whose content did not change as it is (docs/first-run.md).
 # GitHub may start it late, and stops scheduled runs after 60 days without activity (a push or a manual run starts them again).
 name: catalog
 

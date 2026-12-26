@@ -92,11 +92,14 @@ release build and stops with "this tag does not go to ...": approve or reject it
 ## The catalog, every week
 
 `catalog.yml` builds and checks the catalog every Monday (04:41 UTC, later when GitHub is busy), as on each pull request: the same
-job, no secret, a throwaway key. It shows that the catalog still fits what it names (Omarchy's stable mirror, the pinned Omarchy
-files, Arch's app data), and publishes nothing. What it asks of the owner:
+job, no secret, a throwaway key. It shows that the catalog still fits what it names (the packages of Omarchy's stable mirror, Arch's
+app data), and publishes nothing. What it asks of the owner:
 
-- **A red run** (GitHub mails it): the catalog names something that moved. The run's log says which app or file; the repair is a pull
-  request here (a moved Omarchy file: `catalog/README.md`, "the pins").
+- **A red run** (GitHub mails it): the catalog names something that moved. The run's log says which app; the repair is a pull
+  request here.
+- **A new Omarchy release does not turn it red.** The pins are checked against the release `catalog/omarchy.lock` names, never against
+  the one people have. Once an installed Omarchy's files differ from the pins, the Store refuses the setups, the AUR and "Get Flatpak…"
+  until the pins move (`catalog/README.md`, "the pins"; what is open: `docs/STATE.md`).
 - **A change to publish**: merging it to `main` starts `publish.yml`, which waits for the approval of each channel, as before.
   Approve `publish-beta` to publish it; `publish-stable` ends at "nothing to publish" while no release is built for it.
 - **After 60 days without activity** GitHub stops scheduled runs: a push, or "Run workflow" on `catalog`, starts them again.
