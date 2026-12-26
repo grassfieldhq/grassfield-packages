@@ -1,1 +1,7 @@
-{"id": "org.gnome.Meld.desktop", "source": {"kind": "repo", "repo": "extra", "package": "meld"}, "categories": ["developer-tools"]}
+{
+  "id": "org.gnome.Meld.desktop",
+  "source": {"kind": "repo", "repo": "extra", "package": "meld"},
+  "name": {"en": "Meld"},
+  "summary": {"en": "Compare files and folders side by side, and merge them.", "fr": "Comparez des fichiers et des dossiers côte à côte, et fusionnez-les."},
+  "categories": ["developer-tools"]
+}

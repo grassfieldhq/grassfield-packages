@@ -14,5 +14,7 @@
       "fr": "Vos dossiers Steam dans votre dossier personnel, avec les jeux et leurs réglages."
     }
   },
+  "name": {"en": "Steam"},
+  "summary": {"en": "Buy, download and play PC games.", "fr": "Achetez, téléchargez et lancez des jeux PC."},
   "categories": ["games"]
 }

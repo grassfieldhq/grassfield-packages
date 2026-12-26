@@ -1,1 +1,7 @@
-{"id": "org.godotengine.Godot", "source": {"kind": "repo", "repo": "extra", "package": "godot"}, "categories": ["developer-tools"]}
+{
+  "id": "org.godotengine.Godot",
+  "source": {"kind": "repo", "repo": "extra", "package": "godot"},
+  "name": {"en": "Godot"},
+  "summary": {"en": "Make 2D and 3D games in one editor.", "fr": "Créez des jeux 2D et 3D dans un seul éditeur."},
+  "categories": ["developer-tools"]
+}

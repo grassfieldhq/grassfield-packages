@@ -1,1 +1,7 @@
-{"id": "net.supertuxkart.SuperTuxKart", "source": {"kind": "repo", "repo": "extra", "package": "supertuxkart"}, "categories": ["games"]}
+{
+  "id": "net.supertuxkart.SuperTuxKart",
+  "source": {"kind": "repo", "repo": "extra", "package": "supertuxkart"},
+  "name": {"en": "SuperTuxKart"},
+  "summary": {"en": "Kart racing with friends, on one screen or online.", "fr": "Des courses de karts entre amis, sur un même écran ou en ligne."},
+  "categories": ["games"]
+}

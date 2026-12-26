@@ -1,1 +1,7 @@
-{"id": "org.darktable.darktable", "source": {"kind": "repo", "repo": "extra", "package": "darktable"}, "categories": ["graphics"]}
+{
+  "id": "org.darktable.darktable",
+  "source": {"kind": "repo", "repo": "extra", "package": "darktable"},
+  "name": {"en": "darktable"},
+  "summary": {"en": "Sort and develop your raw photos.", "fr": "Triez et développez vos photos RAW."},
+  "categories": ["graphics"]
+}

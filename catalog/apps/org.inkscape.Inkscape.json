@@ -1,1 +1,7 @@
-{"id": "org.inkscape.Inkscape", "source": {"kind": "repo", "repo": "extra", "package": "inkscape"}, "categories": ["graphics"]}
+{
+  "id": "org.inkscape.Inkscape",
+  "source": {"kind": "repo", "repo": "extra", "package": "inkscape"},
+  "name": {"en": "Inkscape"},
+  "summary": {"en": "Draw logos, icons and illustrations that stay sharp at any size.", "fr": "Dessinez des logos, des icônes et des illustrations nets à toutes les tailles."},
+  "categories": ["graphics"]
+}

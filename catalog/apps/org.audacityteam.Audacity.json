@@ -1,1 +1,7 @@
-{"id": "org.audacityteam.Audacity", "source": {"kind": "repo", "repo": "extra", "package": "audacity"}, "categories": ["music-audio"]}
+{
+  "id": "org.audacityteam.Audacity",
+  "source": {"kind": "repo", "repo": "extra", "package": "audacity"},
+  "name": {"en": "Audacity"},
+  "summary": {"en": "Record and edit sound on several tracks.", "fr": "Enregistrez et montez du son sur plusieurs pistes."},
+  "categories": ["music-audio"]
+}
