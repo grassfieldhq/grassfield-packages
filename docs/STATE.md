@@ -480,6 +480,14 @@ Last updated: 2026-12-26
     verified). `tests/release-build.sh`: 36 checks, 0 failures. gitleaks: no leaks.
   - Not run: the package builds (a build of grassfield-sanaga was started and stopped before its end: the pin moves again soon),
     `tests/e2e.sh`, the workflow itself.
+- 2026-12-26, branch `claude/jolly-turing-8fvl0w`: Omarchy builds its own Hyprland (0.57.2-12.1) and aquamarine in `[omarchy]`, before
+  Arch's 0.57.2-2 in `[extra]`; a machine and our build container install the first.
+  - `tools/watch_toolkit.py` read `[extra]`'s: it now takes each package from the first repository that has it. A change made only in
+    Omarchy's Hyprland would have called for no rebuild.
+  - `tests/e2e.sh` expected quickshell alone from `[omarchy]`: Hyprland and aquamarine may come from there too. Not run since.
+  - Tests: `python3 -I -m unittest discover -s tests -p "test_watch*.py"` in a throwaway Arch container: `Ran 36 tests … OK`, exit 0. The watch on
+    the real repositories, read only: exit 0, "nothing to do: the published Grassfield matches Omarchy's stable and rc" (both serve
+    0.57.2-12.1, the one 1.0.0rc14-1 was built with).
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
