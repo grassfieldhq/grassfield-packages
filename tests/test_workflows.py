@@ -572,6 +572,21 @@ class EveryWorkflowFileIsValid(unittest.TestCase):
                     for st in job.get("steps", []):
                         self.assertTrue(("run" in st) != ("uses" in st), f"a step of {job_id} needs exactly one of run and uses: {st.get('name')}")
 
+    def test_the_catalog_is_built_and_checked_every_week_without_a_secret(self):
+        """grassfield's usage audit, A6-06: once a week, by the job that holds no key; publishing keeps its own triggers and approval."""
+        doc = self.strict_load(WORKFLOWS / "catalog.yml")
+        on = doc.get("on", doc.get(True))
+        self.assertEqual(len(on["schedule"]), 1)
+        self.assertRegex(on["schedule"][0]["cron"], r"^\d{1,2} \d{1,2} \* \* [0-6]$")
+        self.assertEqual(doc["permissions"], {"contents": "read"})
+        self.assertNotRegex((WORKFLOWS / "catalog.yml").read_text(), r"\$\{\{\s*secrets\.")
+        for job in doc["jobs"].values():
+            self.assertNotIn("environment", job)
+            self.assertNotIn("permissions", job)
+        publish = self.strict_load(WORKFLOWS / "publish.yml")
+        self.assertEqual(set(publish.get("on", publish.get(True))), {"push", "workflow_run"})
+        self.assertEqual(publish["jobs"]["publish"]["environment"], "publish-${{ matrix.channel }}")
+
 
 if __name__ == "__main__":
     unittest.main()
