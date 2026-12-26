@@ -463,7 +463,7 @@ Last updated: 2026-12-26
     and refuses any difference, so the signed file does not rest on the repack container alone.
     Open: the app containers keep the network (one container cannot cut it for cargo alone); the legal review of the
     licences is the owner's; a release rebuilds both apps in CI each time.
-- 2026-12-26, grassfield's usage audit (A6-05, A6-06, A10-03), branch `claude/adoring-goldberg-mzvdoy`, not pushed:
+- 2026-12-26, grassfield's usage audit (A6-05, A6-06, A10-03), branch `claude/adoring-goldberg-mzvdoy` and its PR:
   - `catalog/apps/`: the 20 apps that had none get their name and one sentence of ours, English and French; sources, ids and
     categories unchanged. No icon: Arch's app data has one for these 20 (`archlinux-appstream-data` 20261017-1), and the rule gives
     ours only to an app without metadata. Those 20 show the generic glyph until the Store has read that data (21.6 MB, fetched
@@ -475,7 +475,11 @@ Last updated: 2026-12-26
     fail on `main`'s files; `catalog.py validate`: ok; both channels built, signed with a throwaway key and verified: ok; `pin-check.sh`
     and `bump-app.sh --verify` on both apps: exit 0; the recipe's new line run on the pinned source installs the notice.
     grassfield's own reader (`apps/store/src/catalog.cpp`, `storemodel.cpp`) reads the built file: 23 apps, none dropped.
-  - Not run: `check-env` and its facts (CI's `check` job does), the package builds, `tests/e2e.sh`, the workflow itself.
+  - Before the PR, on 46ff6c5, CI's `check` job replayed step by step in its own image: every step exit 0 (`Ran 217 tests …
+    OK (skipped=2)`, both pins `ok`, 16319 packages, 51 entries and 1604 AppStream components gathered, `check-env: ok`, both channels
+    verified). `tests/release-build.sh`: 36 checks, 0 failures. gitleaks: no leaks.
+  - Not run: the package builds (a build of grassfield-sanaga was started and stopped before its end: the pin moves again soon),
+    `tests/e2e.sh`, the workflow itself.
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
@@ -524,6 +528,14 @@ Last updated: 2026-12-26
   2. the publisher publishes an unchanged catalog again once the published one is two weeks old, and `publish.yml` also starts
      twice a month: ADR-0037 g.2 is amended first in grassfield, and each start asks the approval of both channels.
      Recommended: a date that moves also tells a Store that it is not being served an old copy.
+- **The Omarchy release the catalog knows** (2026-12-26). `catalog/omarchy.lock` pins v4.0.4; Omarchy's stable channel is at 4.6.3, where
+  34 of the 43 pinned files differ. The Store does what it must (ADR-0037 SD19, SD21, SD24): on such a machine it refuses the three setups
+  (Firefox, Steam, Heroic), the AUR and "Get Flatpak…", and says they are not checked with that Omarchy yet. The weekly check does not
+  see it. `catalog.py pin` on v4.6.3, in a copy, writes nothing: the scan refuses the three setups' recipes; it has no finding on the AUR's
+  two commands nor on Get Flatpak's. Either:
+  1. the three setups leave the catalog for now (Firefox can come back as a plain package; Steam and Heroic need the graphics drivers their
+     recipes choose), and the pins of the three commands move to v4.6.3 once a person has read them: the AUR and Flatpak work again;
+  2. the setups stay, and the scan first learns how these recipes are written now: more work, and every file they reach is read again.
 - **Icons of the three apps without metadata** (Heroic Games Launcher, Spotify, Visual Studio Code): the Store shows its
   generic glyph for them until they are installed. A publisher's icon is allowed (ST10) with its licence and origin, marked "needs
   legal review", and needs that review before it is published. None is added.

@@ -101,7 +101,8 @@ app data), and publishes nothing. What it asks of the owner:
   the one people have. Once an installed Omarchy's files differ from the pins, the Store refuses the setups, the AUR and "Get Flatpak…"
   until the pins move (`catalog/README.md`, "the pins"; what is open: `docs/STATE.md`).
 - **A change to publish**: merging it to `main` starts `publish.yml`, which waits for the approval of each channel, as before.
-  Approve `publish-beta` to publish it; `publish-stable` ends at "nothing to publish" while no release is built for it.
+  Approve `publish-beta` to publish it; `publish-stable` ends at "nothing to publish" while no release is built for it. A run that waits
+  for its approval holds its channel: the next one (another merge, a release) waits behind it until it is approved, rejected or cancelled.
 - **After 60 days without activity** GitHub stops scheduled runs: a push, or "Run workflow" on `catalog`, starts them again.
 
 A week without a change leaves the published catalog and its date as they are: the publisher compares the content without the
