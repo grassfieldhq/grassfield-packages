@@ -497,6 +497,11 @@ Last updated: 2026-12-27
   - Tests, in the throwaway Arch container of `tests/run-in-container.sh`: `Ran 218 tests … OK (skipped=2)`, exit 0.
   - Built with `build-app.sh`, then `app-repack.sh` and `app-check.sh`, in containers:
     exit 0 for both, their own tests run by `check()`; `app-check.sh` on the repacked files: exit 0 for both.
+  - A whole beta channel built from grassfield 165648bc3 (the common branch of its request 237) with these two apps, in a container, signed
+    with a throwaway key: `build-channel.sh` exit 0, `check-tree.sh`: 0 failure(s). The wallpapers' photographs came from the published
+    package (Wikimedia refuses this address). Its packages installed with `pacman -U` on an Omarchy 4.6.3 virtual machine: exit 0.
+  - CI's first run on this branch stopped in `catalog-facts.sh`: one of its four downloads answered 404. All four answered 200 minutes
+    later, read one by one from here; which one it was is not known, the script does not say it.
   - Nothing published, no tag, no run started. The tag poll is on: a new grassfield tag starts a build by itself, whose publication
     asks the owner's approval.
 
