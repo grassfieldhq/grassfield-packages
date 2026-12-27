@@ -15,11 +15,11 @@
 # Any other change to this file is a new pkgrel: a package file name never changes content (scripts/build-channel.sh).
 _app=grassfield-notes
 _cargover=1.1.0
-_rev=106
-_commit=eeb95bebf933372f2732f5c3305a8bf3486c8164
+_rev=120
+_commit=816ec4b9f79c19a3ae3332fea69117f91229a1d9
 pkgname=grassfield-notes
 pkgver=${_cargover}.r${_rev}.g${_commit:0:7}
-pkgrel=2
+pkgrel=1
 pkgdesc="Grassfield Notes, a calm, private Markdown notebook"
 arch=(x86_64)
 url="https://github.com/grassfieldhq/grassfield-notes"
@@ -53,7 +53,7 @@ checkdepends=(git openssh)
 # makepkg's link-time optimisation breaks the C parts of Rust crates; the debug package is not part of the channel.
 options=(!lto !debug)
 source=("$pkgname-$_commit.tar.gz::https://github.com/grassfieldhq/$_app/archive/$_commit.tar.gz")
-sha256sums=('562592e7a6b922bc1eeba84883d05684a8808a77586495c96cc033f63c09cc4e')
+sha256sums=('71c782dae7a5eae51ca8c4c6b2ff07dce839fb9893c1912bc88c48f894b060c1')
 
 prepare() {
   cd "$srcdir/$_app-$_commit"

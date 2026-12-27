@@ -9,7 +9,7 @@ the required reviewer in GitHub.
 Already in place: the repository is public; the environments `publish-stable` and `publish-beta` (required reviewer: the
 owner; deployments from `main` only) hold `GRASSFIELD_SIGNING_KEY`, `GRASSFIELD_SIGNING_PASSPHRASE`, the S3 pair and the
 variables `GRASSFIELD_S3_BUCKET` (`grassfield`) and `GRASSFIELD_S3_ENDPOINT`; the repository holds `GRASSFIELD_DEPLOY_KEY`;
-the R2 bucket `grassfield` is behind `packages.grassfield.site`. The tag poll stays off (`GRASSFIELD_TAG_POLL` unset).
+the R2 bucket `grassfield` is behind `packages.grassfield.site`. The tag poll was off then (`GRASSFIELD_TAG_POLL` unset); it is on since 2026-11-05.
 
 ## What runs
 
