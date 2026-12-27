@@ -294,6 +294,15 @@ class Sources(unittest.TestCase):
         tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "catalog.py")
         run = subprocess.run([sys.executable, "-I", tool, "aur-packages", "--src", self.src], capture_output=True, text=True)
         self.assertEqual((run.returncode, run.stdout), (0, "aur-tool\n"), run.stderr)
+        # A catalog without an AUR app prints nothing at all: catalog-facts.sh asks the AUR about each line it reads.
+        for name in os.listdir(os.path.join(self.src, "apps")):
+            path = os.path.join(self.src, "apps", name)
+            with open(path) as f:
+                aur = json.load(f)["source"]["kind"] == "aur"
+            if aur:
+                os.unlink(path)
+        run = subprocess.run([sys.executable, "-I", tool, "aur-packages", "--src", self.src], capture_output=True, text=True)
+        self.assertEqual((run.returncode, run.stdout), (0, ""), run.stderr)
 
     def test_every_app_of_the_catalog_has_its_name_and_its_sentence(self):
         """grassfield's usage audit, A6-05: the Store shows them before Arch's app data is read, and when it cannot be."""
