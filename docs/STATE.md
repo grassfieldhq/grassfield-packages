@@ -553,6 +553,14 @@ Last updated: 2026-12-27
   `rsync --copy-links`, a self-ancestry check.
 - The tag poll's real latency depends on GitHub's scheduler (hours here); see the 2026-11-04/05 entry.
 
+- 2026-12-27, branch `claude/trusting-cori-dk36ju` (the legal position before the public 1.0, grassfield ADR-0109): the packages of Sanaga and Notes
+  carry the notices their crates ask for. `_licenses()` in both PKGBUILDs writes `THIRD-PARTY-NOTICES.txt` beside the list of crates; `license=()` names
+  the licences of what is built in; pkgrel 2.
+  - Evidence: `_licenses` run on each app's `main` with the crates of its `Cargo.lock`: 239 texts for Sanaga, 186 for Notes; the crates published
+    without a licence file are named with their project. `python3 -m unittest tests.test_apps`: the test that starts an Arch container could not
+    reach a mirror in that session, the others pass.
+  - Not run: a full `makepkg` of either package. The first CI build does it.
+
 ## Open questions (owner)
 - **The date of an unchanged catalog** (2026-12-26; grassfield's usage audit, A6-06). The Store calls a catalog older than 30 days
   old, in its settings, and the publisher leaves an unchanged one alone, so its date moves only when we change something. Either:
@@ -574,7 +582,7 @@ Last updated: 2026-12-27
   - the category names stay the neutral ones;
   - publishers' icons, screenshots and AppStream texts are shown as provided, with their source;
   - the app name "Grassfield Store" and "Get" / "Open" stay, with the macOS command labels.
-  Publication still waits for the owner's decision after the M5 legal review (CLAUDE.md).
+  The owner closed the legal review on 2026-12-27 (grassfield ADR-0109); publishing and announcing stay the owner's.
 
 ## Owner steps
 - Done (2026-11-04): the deploy key, the protected `publish-stable` and `publish-beta` environments (required reviewer,
