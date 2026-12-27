@@ -512,6 +512,15 @@ Last updated: 2026-12-27
   r249.gb0c90f0-1), Sanaga's icon redrawn so that Qt's Dock draws it whole. `bump-app.sh` then `--verify`: exit 0. Independent review
   (ADR-0055 D-5) of b0c90f0..599ef37: accepted, three files changed (the icon, its generator, the changelog), no dependency.
   `Ran 218 tests … OK (skipped=2)`, exit 0; `build-app.sh`, `app-repack.sh`, `app-check.sh`: exit 0, the icon in the package is the source's.
+- 2026-12-27, PR #29 merged; then the same branch with PR #30 (the notices of the crates) merged into it, and the pins that go with rc16:
+  `grassfield-sanaga` 0.7.0.r255.g891885e-1 (was r251.g599ef37-1) and `grassfield-notes` 1.1.0.r120.g816ec4b-1 (was r106.geeb95be-1).
+  `bump-app.sh` then `--verify` on both: exit 0.
+  - Independent review (ADR-0055 D-5), pin to pin, by a reader that wrote none of it: Sanaga 599ef37..891885e (the notices of its libraries, no
+    source file changed) and Notes eeb95be..816ec4b (egui 0.38.1, chrono, tracing, async-io, the notices): both accepted, no repair asked.
+    The 432 crates of Notes' lock file compared with their checksums: no difference; the vendored zbus is still the one in use.
+  - `Ran 218 tests … OK (skipped=2)`, exit 0. `build-app.sh`, `app-repack.sh`, `app-check.sh` on both: exit 0, which is the full `makepkg` that PR #30
+    could not run; `THIRD-PARTY-NOTICES.txt` is in both packages, the vendored zbus included.
+  - README and `docs/first-run.md` say that the tag poll is on, as it is since 2026-11-05.
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
@@ -553,6 +562,14 @@ Last updated: 2026-12-27
   `rsync --copy-links`, a self-ancestry check.
 - The tag poll's real latency depends on GitHub's scheduler (hours here); see the 2026-11-04/05 entry.
 
+- 2026-12-27, branch `claude/trusting-cori-dk36ju` (the legal position before the public 1.0, grassfield ADR-0109): the packages of Sanaga and Notes
+  carry the notices their crates ask for. `_licenses()` in both PKGBUILDs writes `THIRD-PARTY-NOTICES.txt` beside the list of crates; `license=()` names
+  the licences of what is built in; pkgrel 2.
+  - Evidence: `_licenses` run on each app's `main` with the crates of its `Cargo.lock`: 239 texts for Sanaga, 186 for Notes; the crates published
+    without a licence file are named with their project. `python3 -m unittest tests.test_apps`: the test that starts an Arch container could not
+    reach a mirror in that session, the others pass.
+  - A full `makepkg` of both was run on 2026-12-27 with the next pins (above): exit 0.
+
 ## Open questions (owner)
 - **The date of an unchanged catalog** (2026-12-26; grassfield's usage audit, A6-06). The Store calls a catalog older than 30 days
   old, in its settings, and the publisher leaves an unchanged one alone, so its date moves only when we change something. Either:
@@ -574,7 +591,7 @@ Last updated: 2026-12-27
   - the category names stay the neutral ones;
   - publishers' icons, screenshots and AppStream texts are shown as provided, with their source;
   - the app name "Grassfield Store" and "Get" / "Open" stay, with the macOS command labels.
-  Publication still waits for the owner's decision after the M5 legal review (CLAUDE.md).
+  The owner closed the legal review on 2026-12-27 (grassfield ADR-0109); publishing and announcing stay the owner's.
 
 ## Owner steps
 - Done (2026-11-04): the deploy key, the protected `publish-stable` and `publish-beta` environments (required reviewer,
