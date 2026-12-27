@@ -183,7 +183,8 @@ depends on them (grassfield ADR-0055).
 Going live, unannounced, by the owner's decision of 2026-11-04: the repository is public and its packages are served at
 https://packages.grassfield.site (Cloudflare R2 behind the Worker of `edge/`). The owner closed the legal review on
 2026-12-27 (grassfield ADR-0109); announcing stays the owner's. The release job and `publish.yml` are enabled in the protected environments `publish-stable` and
-`publish-beta` (the owner approves each run; `main` only); the tag poll is on since 2026-11-05: a new tag of the desktop starts its build by itself. `grassfield-keyring` holds the owner's
+`publish-beta` (`main` only). **Stable waits for the owner's approval of each run; beta publishes without one** (owner decision of
+2026-12-27). The tag poll is on since 2026-11-05: a new tag of the desktop starts its build by itself, and so reaches beta by itself. `grassfield-keyring` holds the owner's
 public key (fingerprint `E4921A382C349308BAA50D2F44C31B5D862EBEFA`). Nothing is published until the owner starts the first
 run: `docs/first-run.md`.
 
@@ -210,7 +211,7 @@ Every build and test runs as root inside a throwaway Arch container, never on a 
 ## Set by the owner (2026-11-03/04; nothing here creates them)
 - secret `GRASSFIELD_DEPLOY_KEY`: a read-only deploy key of grassfieldhq/grassfield (O13); then the variable
   `GRASSFIELD_TAG_POLL=on` turns the tag poll on (O14);
-- the publisher's protected environments `publish-stable` and `publish-beta` (the owner approves each run), which the
+- the publisher's protected environments `publish-stable` (the owner approves each run) and `publish-beta` (no approval), which the
   build workflow's `release` job uses too, with the secrets `GRASSFIELD_SIGNING_KEY`, `GRASSFIELD_SIGNING_PASSPHRASE`
   (O6), `GRASSFIELD_S3_ACCESS_KEY_ID`, `GRASSFIELD_S3_SECRET_ACCESS_KEY` and the variables `GRASSFIELD_S3_BUCKET`,
   `GRASSFIELD_S3_ENDPOINT` (O8);

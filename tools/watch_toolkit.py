@@ -31,7 +31,7 @@ a person must decide, because only Omarchy's rc channel differs (build.yml has n
 the owner's choice), or the published record cannot be compared (no ABI stamp). The workflow starts the builds and opens the
 issue; this program starts nothing. Everything it reads is data: a database it cannot parse, a hash that does not match or a
 missing member is an error, never a guess. It checks no signature: a record that lied could only start a needless rebuild
-(the release job still waits for the owner's approval) or miss one (the next day's run reads it again).
+of the published tag (its release waits for the owner's approval on stable, not on beta) or miss one (the next day's run reads it again).
 """
 import argparse
 import hashlib

@@ -13,7 +13,7 @@
 #      Hyprland from the channel's dated mirror; Hyprland by its ABI stamp (version.h of the package, the formula of
 #      compositor/abi-stamp.cmake), not by its version string: a pkgrel bump with the same stamp needs no rebuild;
 #   3. when Omarchy's STABLE channel differs from the build: starts build.yml for the published ref with pkgrel + 1 (the release
-#      job and the publication still wait for the owner's approval of publish-stable and publish-beta), unless a build of that
+#      job and the publication wait for the owner's approval on stable, and go to beta without one), unless a build of that
 #      ref and pkgrel was started already (its run title);
 #   4. when only RC differs (build.yml builds against stable's mirrors and has no rc variant), or the published plugin has no
 #      stamp: opens one issue, "Toolkit watch: a decision is needed", unless one is open;
