@@ -14,9 +14,9 @@
 # commit; the count keeps versions ordered along main). prepare() refuses a PKGBUILD whose _cargover is not the source's.
 # Any other change to this file is a new pkgrel: a package file name never changes content (scripts/build-channel.sh).
 _app=grassfield-notes
-_cargover=1.0.0
-_rev=40
-_commit=0fcc1fdd80f60679b28fc004436d594b07ec8726
+_cargover=1.1.0
+_rev=106
+_commit=eeb95bebf933372f2732f5c3305a8bf3486c8164
 pkgname=grassfield-notes
 pkgver=${_cargover}.r${_rev}.g${_commit:0:7}
 pkgrel=1
@@ -51,7 +51,7 @@ checkdepends=(git openssh)
 # makepkg's link-time optimisation breaks the C parts of Rust crates; the debug package is not part of the channel.
 options=(!lto !debug)
 source=("$pkgname-$_commit.tar.gz::https://github.com/grassfieldhq/$_app/archive/$_commit.tar.gz")
-sha256sums=('be2927407dcf3f09711340a9f9970bccc1f0f54ed8aa1424e67719c15b692f0a')
+sha256sums=('562592e7a6b922bc1eeba84883d05684a8808a77586495c96cc033f63c09cc4e')
 
 prepare() {
   cd "$srcdir/$_app-$_commit"

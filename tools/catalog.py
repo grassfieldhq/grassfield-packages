@@ -1796,7 +1796,8 @@ def main(argv):
         if args.cmd == "packages":
             print("\n".join(wanted_packages(obj)))
         elif args.cmd == "aur-packages":
-            print("\n".join(aur_packages(obj)))
+            for name in aur_packages(obj):  # no line at all when there is none: catalog-facts.sh asks the AUR about each line
+                print(name)
         elif args.cmd == "check-env":
             check_env(obj, args.facts, args.omarchy, p, read_pins(os.path.join(args.src, "omarchy.lock")))
     for item in p.items:

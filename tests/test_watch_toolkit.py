@@ -67,8 +67,9 @@ class Fake:
         return self.files.get(url)
 
 
-def world(published="1.0.0rc7-1", record=RECORD, abi=ABI, stable=None, rc=None, channels=("beta",), hypr_h=None):
-    """A fake network: Grassfield's published channels, Omarchy's stable and rc."""
+def world(published="1.0.0rc7-1", record=RECORD, abi=ABI, stable=None, rc=None, channels=("beta",), hypr_h=None, own_h=None):
+    """A fake network: Grassfield's published channels, Omarchy's stable and rc. `own`: a Hyprland Omarchy builds itself (its
+    version, in a channel's dict), in [omarchy] beside Arch's in [extra]; `own_h`: the version.h it has."""
     f = Fake()
     stable = stable or {"quickshell": "0.3.2.r7.g2b4501a-1", "qt6-base": "6.12.0-3", "hyprland": "0.56.2-4"}
     rc = rc or stable
@@ -82,7 +83,12 @@ def world(published="1.0.0rc7-1", record=RECORD, abi=ABI, stable=None, rc=None, 
             entries.append((name, published, filename, hashlib.sha256(blob).hexdigest()))
         f.files[f"{BASE}/{channel}/x86_64/grassfield.db"] = db(entries, "gz")
     for name, ch in (("stable", stable), ("rc", rc)):
-        f.files[f"{w.OMARCHY}/{name}/x86_64/omarchy.db"] = db([("quickshell", ch["quickshell"], None, "")], "zst")
+        entries = [("quickshell", ch["quickshell"], None, "")]
+        if "own" in ch:
+            filename, blob = f"hyprland-{ch['own']}-x86_64.pkg.tar.zst", zstd(tar_bytes({"usr/include/hyprland/src/version.h": own_h or version_h()}))
+            f.files[f"{w.OMARCHY}/{name}/x86_64/{filename}"] = blob
+            entries.append(("hyprland", ch["own"], filename, hashlib.sha256(blob).hexdigest()))
+        f.files[f"{w.OMARCHY}/{name}/x86_64/omarchy.db"] = db(entries, "zst")
         hyprland = zstd(tar_bytes({"usr/include/hyprland/src/version.h": (hypr_h or {}).get(name, version_h())}))
         filename = f"hyprland-{ch['hyprland']}-x86_64.pkg.tar.zst"
         f.files[f"https://{name}-mirror.omarchy.org/extra/os/x86_64/{filename}"] = hyprland
@@ -202,6 +208,17 @@ class Watch(unittest.TestCase):
         self.assertEqual(r["rebuild"], [])
         self.assertIn("Omarchy rc: quickshell 0.3.4-1", r["issue"]["body"])
         self.assertIn("build.yml builds against stable", r["issue"]["body"])
+
+    def test_theHyprlandOfOmarchysOwnRepositoryIsTheOneRead(self):
+        """Machines install [omarchy]'s before [extra]'s: a change made only there calls for a rebuild, one of Arch's does not."""
+        own = {"quickshell": "0.3.2.r7.g2b4501a-1", "qt6-base": "6.12.0-3", "hyprland": "0.56.2-4", "own": "0.56.2-14.1"}
+        f = world(stable=own, own_h=version_h(aq="0.16.0"))
+        r = self.run_watch(f)
+        self.assertEqual(len(r["rebuild"]), 1)
+        self.assertIn("Hyprland 0.56.2-14.1", str(r["rebuild"][0]))
+        self.assertFalse([u for u in f.asked if "stable-mirror" in u and "hyprland-" in u])
+        same = self.run_watch(world(stable=own, rc=own, hypr_h={"stable": version_h(aq="0.16.0"), "rc": version_h(aq="0.16.0")}))
+        self.assertEqual((same["rebuild"], same["issue"]), ([], None))
 
     def test_stableAndRcBothMovedIsOneRebuildAndNoIssue(self):
         moved = {"quickshell": "0.3.3-1", "qt6-base": "6.12.0-3", "hyprland": "0.56.2-4"}

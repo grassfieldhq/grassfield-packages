@@ -1,5 +1,5 @@
 # Grassfield packages — Current State
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Done
 - Repository created (private) with README, LICENSE (MIT), CLAUDE.md and this file.
@@ -480,6 +480,34 @@ Last updated: 2026-12-26
     verified). `tests/release-build.sh`: 36 checks, 0 failures. gitleaks: no leaks.
   - Not run: the package builds (a build of grassfield-sanaga was started and stopped before its end: the pin moves again soon),
     `tests/e2e.sh`, the workflow itself.
+- 2026-12-26, branch `claude/jolly-turing-8fvl0w`: Omarchy builds its own Hyprland (0.57.2-12.1) and aquamarine in `[omarchy]`, before
+  Arch's 0.57.2-2 in `[extra]`; a machine and our build container install the first.
+  - `tools/watch_toolkit.py` read `[extra]`'s: it now takes each package from the first repository that has it. A change made only in
+    Omarchy's Hyprland would have called for no rebuild.
+  - `tests/e2e.sh` expected quickshell alone from `[omarchy]`: Hyprland and aquamarine may come from there too. Not run since.
+  - Tests: `python3 -I -m unittest discover -s tests -p "test_watch*.py"` in a throwaway Arch container: `Ran 36 tests … OK`, exit 0. The watch on
+    the real repositories, read only: exit 0, "nothing to do: the published Grassfield matches Omarchy's stable and rc" (both serve
+    0.57.2-12.1, the one 1.0.0rc14-1 was built with).
+- 2026-12-27, branch `claude/jolly-turing-8fvl0w`: the two bundled apps for Grassfield 1.0.0-rc16, from their `main`:
+  - `grassfield-sanaga` 0.7.0.r249.gb0c90f0-1 (was 0.6.0.r204.g67b0296-2) and `grassfield-notes` 1.1.0.r106.geeb95be-1 (was
+    1.0.0.r40.g0fcc1fd-1). `bump-app.sh --verify` on both: exit 0, "is the pin it says".
+  - Independent review (ADR-0055 D-5): Sanaga read from 67b0296 to b0c90f0 and Notes from 0fcc1fd to eeb95be, pin to pin, each by a reader
+    that wrote none of it; what they found was repaired before these pins, and both were accepted. Both vendor zbus 5 with the
+    repair of RUSTSEC-2026-0724 brought back from 6.9.0 (`vendor/zbus/BACKPORT.md` in each): to be dropped when accesskit takes zbus 6.9.
+  - Tests, in the throwaway Arch container of `tests/run-in-container.sh`: `Ran 218 tests … OK (skipped=2)`, exit 0.
+  - Built with `build-app.sh`, then `app-repack.sh` and `app-check.sh`, in containers:
+    exit 0 for both, their own tests run by `check()`; `app-check.sh` on the repacked files: exit 0 for both.
+  - A whole beta channel built from grassfield 165648bc3 (the common branch of its request 237) with these two apps, in a container, signed
+    with a throwaway key: `build-channel.sh` exit 0, `check-tree.sh`: 0 failure(s). The wallpapers' photographs came from the published
+    package (Wikimedia refuses this address). Its packages installed with `pacman -U` on an Omarchy 4.6.3 virtual machine: exit 0.
+  - CI's three first runs on this branch stopped in `catalog-facts.sh`: its container is synced with Arch's mirrors first, and pacman kept
+    those newer databases instead of Omarchy's stable ones, so the facts were Arch's of the day; since Arch's appstream-data of 27 December they
+    named a package the stable mirror does not have (404). The script now drops them first. Reproduced in a container (Arch's mirrors, then the
+    script: exit 1), repaired: exit 0, 15787 packages, 47 entries without `[omarchy]`, 1604 components. The release builds were never
+    concerned: their containers start without databases.
+  - The same script asked the AUR about an empty name when the catalog lists no AUR app: no longer. A failed download names its address.
+  - Nothing published, no tag, no run started. The tag poll is on: a new grassfield tag starts a build by itself, whose publication
+    asks the owner's approval.
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
@@ -528,14 +556,10 @@ Last updated: 2026-12-26
   2. the publisher publishes an unchanged catalog again once the published one is two weeks old, and `publish.yml` also starts
      twice a month: ADR-0037 g.2 is amended first in grassfield, and each start asks the approval of both channels.
      Recommended: a date that moves also tells a Store that it is not being served an old copy.
-- **The Omarchy release the catalog knows** (2026-12-26). `catalog/omarchy.lock` pins v4.0.4; Omarchy's stable channel is at 4.6.3, where
-  34 of the 43 pinned files differ. The Store does what it must (ADR-0037 SD19, SD21, SD24): on such a machine it refuses the three setups
-  (Firefox, Steam, Heroic), the AUR and "Get Flatpak…", and says they are not checked with that Omarchy yet. The weekly check does not
-  see it. `catalog.py pin` on v4.6.3, in a copy, writes nothing: the scan refuses the three setups' recipes; it has no finding on the AUR's
-  two commands nor on Get Flatpak's. Either:
-  1. the three setups leave the catalog for now (Firefox can come back as a plain package; Steam and Heroic need the graphics drivers their
-     recipes choose), and the pins of the three commands move to v4.6.3 once a person has read them: the AUR and Flatpak work again;
-  2. the setups stay, and the scan first learns how these recipes are written now: more work, and every file they reach is read again.
+- Settled (2026-12-27, the owner): the Store supports the Omarchy versions Grassfield supports, and nothing leaves the catalog. It is done in
+  grassfield, not here: the Store carries the list of what Omarchy's recipes run for each release it was read against, 4.6.0 to 4.6.3
+  (`omarchy-setups.json`, grassfield ADR-0080), so Firefox, Steam, Heroic, the AUR and "Get Flatpak…" work there with
+  `catalog/omarchy.lock` still at v4.0.4. A later Omarchy release needs its files read again there.
 - **Icons of the three apps without metadata** (Heroic Games Launcher, Spotify, Visual Studio Code): the Store shows its
   generic glyph for them until they are installed. A publisher's icon is allowed (ST10) with its licence and origin, marked "needs
   legal review", and needs that review before it is published. None is added.
@@ -554,8 +578,8 @@ Last updated: 2026-12-26
   publish runs and deploy the Worker after the reviews pass (owner delegation of 2026-11-04); announcing stays the owner's.
 - Optional: a token secret in grassfield for an immediate build on a tag.
 - After the merge of `claude/adoring-goldberg-mzvdoy` (2026-12-26): approve `publish-beta` of the run that the merge starts (the
-  catalog with every name and sentence, dated that day). `grassfield-sanaga` 0.6.0.r204.g67b0296-2 comes with the next build of a
-  grassfield tag, and the approvals of that build.
+  catalog with every name and sentence, dated that day). The two apps' new versions (2026-12-27) come with the
+  next build of a grassfield tag, and the approvals of that build.
 
 ## Next
 - The integrator's review of step 3c part 3's half (this branch's PR, Get Flatpak's command pinned), with grassfield's

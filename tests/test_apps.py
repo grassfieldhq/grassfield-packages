@@ -47,13 +47,13 @@ class Pins(unittest.TestCase):
     """The source is one commit by its full SHA with a real checksum, never a tag, a branch or SKIP."""
 
     def test_the_commit_is_a_full_sha_and_the_source_is_its_archive(self):
-        pins = {"grassfield-sanaga": "67b0296660c8204d0e25ee98849de92eb8aa8749",
-                "grassfield-notes": "0fcc1fdd80f60679b28fc004436d594b07ec8726"}
+        pins = {"grassfield-sanaga": "b0c90f03907e48a892332c9ebdecfa7b50f2ec23",
+                "grassfield-notes": "eeb95bebf933372f2732f5c3305a8bf3486c8164"}
         for app in APPS:
             with self.subTest(app):
                 commit = var(app, "_commit")
                 self.assertRegex(commit, r"^[0-9a-f]{40}$")
-                self.assertEqual(commit, pins[app], "the pinned commits (Sanaga 0.6.0 with its review fixes, Notes with the clipboard fix and audit, 2026-11-23): a bump changes it on purpose")
+                self.assertEqual(commit, pins[app], "the pinned commits (Sanaga 0.7.0 and Notes 1.1.0, 2026-12-27): a bump changes it on purpose")
                 source = pkgbuild_vars(app, "source").strip()
                 self.assertEqual(len(source.splitlines()), 1)
                 self.assertRegex(source, rf"^{app}-{commit}\.tar\.gz::https://github\.com/grassfieldhq/[a-z-]+/archive/{commit}\.tar\.gz$")

@@ -25,12 +25,18 @@ if [[ -z $want || $have != "$want" ]]; then
   exit 2
 fi
 
+# curl, and the address (its last argument) when it does not answer: the log must say which of the sources failed.
+get() { curl -fsS "$@" || { echo "catalog-facts.sh: no usable answer from ${*: -1}" >&2; return 1; }; }
+
 # Exactly Omarchy's stable pacman configuration; Docker has no Landlock for pacman's download sandbox (as ADR-0033's probes).
 cp "$omarchy/default/pacman/pacman-stable.conf" /etc/pacman.conf
 cp "$omarchy/default/pacman/mirrorlist-stable" /etc/pacman.d/mirrorlist
 sed -i 's/^DownloadUser = alpm$/DownloadUser = alpm\nDisableSandbox/' /etc/pacman.conf
 pacman-key --init >/dev/null 2>&1
 pacman-key --populate archlinux >/dev/null 2>&1
+# Databases already synced from other mirrors (CI's container starts on Arch's own) are newer than Omarchy's stable ones, and pacman
+# keeps a newer one: the facts would be Arch's of today, and name packages the stable mirror does not have.
+rm -f /var/lib/pacman/sync/*
 # A whole upgrade, never -Sy alone, even in a throwaway container: python and libarchive come from the same snapshot.
 pacman -Syu --noconfirm --needed python libarchive >/dev/null
 pacman -Fy >/dev/null
@@ -70,8 +76,8 @@ pacman_trusted() (
 cache=$(mktemp -d)
 url=$(pacman -Sp archlinux-appstream-data | tail -1)
 pkg=$cache/$(basename "$url")
-curl -fsS --max-time 300 -o "$pkg" "$url"
-curl -fsS --max-time 60 -o "$pkg.sig" "$url.sig"
+get --max-time 300 -o "$pkg" "$url"
+get --max-time 60 -o "$pkg.sig" "$url.sig"
 pacman_trusted "$pkg.sig" "$pkg" || { echo "catalog-facts.sh: $(basename "$pkg"): not one good signature by a key pacman trusts fully" >&2; exit 1; }
 {
   echo "# $(basename "$pkg"): package, AppStream id, component type"
@@ -93,7 +99,7 @@ rm -rf "$cache"
 if grep -qs '"kind": *"flatpak"' "$src"/apps/*.json; then
   {
     echo "# Flathub's AppStream (dl.flathub.org): app ids"
-    curl -fsS --max-time 300 https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz | gzip -dc | python3 -I -c '
+    get --max-time 300 https://dl.flathub.org/repo/appstream/x86_64/appstream.xml.gz | gzip -dc | python3 -I -c '
 import sys, xml.etree.ElementTree as ET
 for _, el in ET.iterparse(sys.stdin.buffer):
     if el.tag == "component":
@@ -113,7 +119,7 @@ if ((${#aur[@]})); then
   for name in "${aur[@]}"; do args+=(--data-urlencode "arg[]=$name"); done
   {
     echo "# The AUR's web service (aur.archlinux.org/rpc/v5/info): package, version"
-    curl -fsS --max-time 60 --max-filesize 4194304 -G "${args[@]}" https://aur.archlinux.org/rpc/v5/info | python3 -I -c '
+    get --max-time 60 --max-filesize 4194304 -G "${args[@]}" https://aur.archlinux.org/rpc/v5/info | python3 -I -c '
 import json, re, sys
 answer = json.load(sys.stdin)
 if not isinstance(answer, dict) or answer.get("type") != "multiinfo" or not isinstance(answer.get("results"), list):

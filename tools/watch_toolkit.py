@@ -13,9 +13,10 @@ in the Arch image). It reads, over https and never writing anywhere but its --ou
      BUILD-DEPS (quickshell at its version without pkgrel, qt6-base at major.minor: grassfield packaging/arch/hold-bounds.sh,
      whose rule this restates; tests/test_watch_toolkit.py holds the same cases as grassfield's tests/shell/update_hold.sh).
   2. Omarchy's two channels, each its own mirror: `stable` and `rc`.
-       quickshell   <pkgs.omarchy.org>/<channel>/x86_64/omarchy.db   ([omarchy] serves it, not [extra])
-       qt6-base     <channel>-mirror.omarchy.org/extra/os/x86_64/extra.db
-       hyprland     the same extra.db, then the package file: usr/include/hyprland/src/version.h gives the ABI stamp by the
+     Each package from the first repository that has it, as pacman takes it on a machine:
+       [omarchy]    <pkgs.omarchy.org>/<channel>/x86_64/omarchy.db   (quickshell, and Omarchy's own Hyprland)
+       [extra]      <channel>-mirror.omarchy.org/extra/os/x86_64/extra.db   (qt6-base)
+       hyprland     then the package file too: usr/include/hyprland/src/version.h gives the ABI stamp by the
                     formula of grassfield compositor/abi-stamp.cmake (the commit, then the aquamarine, hyprutils, hyprgraphics,
                     hyprcursor and hyprlang versions without their patch number). A version string that moved with the same
                     stamp (a pkgrel bump) needs no rebuild; a stamp that moved with the Hyprland version string unchanged
@@ -323,18 +324,19 @@ def _need(data, what):
 
 
 def omarchy_versions(http, channel):
-    """quickshell, qt6-base and Hyprland as an Omarchy channel serves them (versions; the Hyprland file is read on demand)."""
-    omarchy = read_db(_need(http.get(f"{OMARCHY}/{channel}/x86_64/omarchy.db", LIMIT_DB), f"{channel}: omarchy.db"))
-    mirror = MIRROR.format(channel=channel)
-    extra = read_db(_need(http.get(f"{mirror}/extra/os/x86_64/extra.db", LIMIT_DB), f"{channel}: extra.db"))
-    hyprland = extra.get("hyprland") or {}
-    return {
-        "quickshell": package_version(omarchy, "quickshell", f"{channel} omarchy.db"),
-        "qt6-base": package_version(extra, "qt6-base", f"{channel} extra.db"),
-        "hyprland": package_version(extra, "hyprland", f"{channel} extra.db"),
-        "_mirror": mirror,
-        "_fields": hyprland,
-    }
+    """quickshell, qt6-base and Hyprland as an Omarchy channel serves them (versions; the Hyprland file is read on demand):
+    each from the first repository of pacman.conf that has it, [omarchy] then [extra], which is the one a machine installs.
+    Omarchy has built its own Hyprland since 0.57.2-12.1; [extra] still has Arch's beside it."""
+    repos = []
+    for name, folder in (("omarchy", f"{OMARCHY}/{channel}/x86_64"), ("extra", f"{MIRROR.format(channel=channel)}/extra/os/x86_64")):
+        repos.append((f"{channel} {name}.db", folder, read_db(_need(http.get(f"{folder}/{name}.db", LIMIT_DB), f"{channel}: {name}.db"))))
+    versions = {}
+    for package in ("quickshell", "qt6-base", "hyprland"):
+        where, folder, db = next((r for r in repos if package in r[2]), repos[-1])
+        versions[package] = package_version(db, package, where)
+        if package == "hyprland":
+            versions["_folder"], versions["_fields"] = folder, db[package]
+    return versions
 
 
 def hyprland_abi(http, channel, versions):
@@ -343,7 +345,7 @@ def hyprland_abi(http, channel, versions):
     filename = fields["FILENAME"][0]
     if not re.fullmatch(r"hyprland-[A-Za-z0-9._+-]+\.pkg\.tar\.zst", filename):
         raise WatchError(f"{channel}: unexpected Hyprland file name '{filename}'")
-    blob = _need(http.get(f"{versions['_mirror']}/extra/os/x86_64/{filename}", LIMIT_PKG), f"{channel}: {filename}")
+    blob = _need(http.get(f"{versions['_folder']}/{filename}", LIMIT_PKG), f"{channel}: {filename}")
     if hashlib.sha256(blob).hexdigest() != (fields.get("SHA256SUM") or [""])[0]:
         raise WatchError(f"{channel}: {filename} does not match the database's SHA-256")
     text = member(blob, VERSION_H)
