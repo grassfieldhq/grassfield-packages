@@ -500,9 +500,12 @@ Last updated: 2026-12-27
   - A whole beta channel built from grassfield 165648bc3 (the common branch of its request 237) with these two apps, in a container, signed
     with a throwaway key: `build-channel.sh` exit 0, `check-tree.sh`: 0 failure(s). The wallpapers' photographs came from the published
     package (Wikimedia refuses this address). Its packages installed with `pacman -U` on an Omarchy 4.6.3 virtual machine: exit 0.
-  - CI's two first runs on this branch stopped in `catalog-facts.sh`: one download answered 404, and the log did not say which. The script
-    asked the AUR about an empty name when the catalog lists no AUR app (it lists none); it no longer asks, and a failed download now names its
-    address. Whether that was the 404 is not proven: the four addresses answered 200 when read from here.
+  - CI's three first runs on this branch stopped in `catalog-facts.sh`: its container is synced with Arch's mirrors first, and pacman kept
+    those newer databases instead of Omarchy's stable ones, so the facts were Arch's of the day; since Arch's appstream-data of 27 December they
+    named a package the stable mirror does not have (404). The script now drops them first. Reproduced in a container (Arch's mirrors, then the
+    script: exit 1), repaired: exit 0, 15787 packages, 47 entries without `[omarchy]`, 1604 components. The release builds were never
+    concerned: their containers start without databases.
+  - The same script asked the AUR about an empty name when the catalog lists no AUR app: no longer. A failed download names its address.
   - Nothing published, no tag, no run started. The tag poll is on: a new grassfield tag starts a build by itself, whose publication
     asks the owner's approval.
 

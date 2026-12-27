@@ -34,6 +34,9 @@ cp "$omarchy/default/pacman/mirrorlist-stable" /etc/pacman.d/mirrorlist
 sed -i 's/^DownloadUser = alpm$/DownloadUser = alpm\nDisableSandbox/' /etc/pacman.conf
 pacman-key --init >/dev/null 2>&1
 pacman-key --populate archlinux >/dev/null 2>&1
+# Databases already synced from other mirrors (CI's container starts on Arch's own) are newer than Omarchy's stable ones, and pacman
+# keeps a newer one: the facts would be Arch's of today, and name packages the stable mirror does not have.
+rm -f /var/lib/pacman/sync/*
 # A whole upgrade, never -Sy alone, even in a throwaway container: python and libarchive come from the same snapshot.
 pacman -Syu --noconfirm --needed python libarchive >/dev/null
 pacman -Fy >/dev/null
