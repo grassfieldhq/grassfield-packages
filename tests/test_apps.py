@@ -47,7 +47,7 @@ class Pins(unittest.TestCase):
     """The source is one commit by its full SHA with a real checksum, never a tag, a branch or SKIP."""
 
     def test_the_commit_is_a_full_sha_and_the_source_is_its_archive(self):
-        pins = {"grassfield-sanaga": "b0c90f03907e48a892332c9ebdecfa7b50f2ec23",
+        pins = {"grassfield-sanaga": "599ef3791dec2adc74f228de0b9be598cc6e49b4",
                 "grassfield-notes": "eeb95bebf933372f2732f5c3305a8bf3486c8164"}
         for app in APPS:
             with self.subTest(app):

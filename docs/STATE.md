@@ -508,6 +508,10 @@ Last updated: 2026-12-27
   - The same script asked the AUR about an empty name when the catalog lists no AUR app: no longer. A failed download names its address.
   - Nothing published, no tag, no run started. The tag poll is on: a new grassfield tag starts a build by itself, whose publication
     asks the owner's approval.
+- 2026-12-27, PR #28 merged; then the same branch, restarted from `main`: `grassfield-sanaga` 0.7.0.r251.g599ef37-1 (was
+  r249.gb0c90f0-1), Sanaga's icon redrawn so that Qt's Dock draws it whole. `bump-app.sh` then `--verify`: exit 0. Independent review
+  (ADR-0055 D-5) of b0c90f0..599ef37: accepted, three files changed (the icon, its generator, the changelog), no dependency.
+  `Ran 218 tests … OK (skipped=2)`, exit 0; `build-app.sh`, `app-repack.sh`, `app-check.sh`: exit 0, the icon in the package is the source's.
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
