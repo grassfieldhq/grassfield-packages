@@ -570,6 +570,12 @@ Last updated: 2026-12-27
     reach a mirror in that session, the others pass.
   - A full `makepkg` of both was run on 2026-12-27 with the next pins (above): exit 0.
 
+- 2026-12-27, the rules written for **beta without an approval, stable with one** (owner decision): CLAUDE.md, README, first-run,
+  build-caches and the comments of the workflows. No job changed: the reviewers are a setting of each environment ("Owner steps").
+  What follows from it: a merge to `main`, a new tag (the poll) and the toolkit watch's rebuild reach beta with nobody asked; a
+  plain `vX.Y.Z` tag reaches beta before stable is approved; both environments hold the same signing key, so what protects it on
+  beta is who can write to `main`. Contract: grassfield ADR-0033 b.7 says "the owner approves each run" and needs its amendment.
+
 ## Open questions (owner)
 - **The date of an unchanged catalog** (2026-12-26; grassfield's usage audit, A6-06). The Store calls a catalog older than 30 days
   old, in its settings, and the publisher leaves an unchanged one alone, so its date moves only when we change something. Either:
@@ -594,6 +600,9 @@ Last updated: 2026-12-27
   The owner closed the legal review on 2026-12-27 (grassfield ADR-0109); publishing and announcing stay the owner's.
 
 ## Owner steps
+- Beta without an approval, stable with one (owner decision of 2026-12-27): in GitHub, Settings › Environments › `publish-beta`, clear
+  "Required reviewers" and keep the deployment branches at `main` only. `publish-stable` does not change. Until it is done a
+  run of beta still waits.
 - Done (2026-11-04): the deploy key, the protected `publish-stable` and `publish-beta` environments (required reviewer,
   main only) with the signing key and storage secrets, the Worker and its routes. The integrator may tag, approve the
   publish runs and deploy the Worker after the reviews pass (owner delegation of 2026-11-04); announcing stays the owner's.

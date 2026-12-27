@@ -1,8 +1,9 @@
 # The serialized publisher of each channel (grassfieldhq/grassfield ADR-0033 h.2 as amended by ADR-0037 g; tools/publish.py).
 #
 # ENABLED by the owner's decision of 2026-11-04 (publish now at https://packages.grassfield.site, unannounced; the legal
-# review stays mandatory before any announcement). Each run of a channel waits for the owner's approval in that channel's
-# protected environment (publish-stable, publish-beta: required reviewer, deployments from main only), which holds the
+# review was closed on 2026-12-27, grassfield ADR-0109). Each channel has its protected environment (publish-stable,
+# publish-beta: deployments from main only). A run of stable waits there for the owner's approval; beta publishes without one
+# (owner decision of 2026-12-27; the reviewers are a setting of each environment, not of this file). It holds the
 # signing key and the bucket's S3 token. Nothing here runs on a pull_request, and no other workflow reads those secrets
 # except build.yml's release job, in the same environments.
 #
@@ -34,7 +35,7 @@ permissions:
 jobs:
   publish:
     # A push to main, or a build of main that succeeded, started by hand in this repository (a build run from another
-    # branch publishes nothing; a fork's workflow named "build" cannot raise approval prompts).
+    # branch publishes nothing; a fork's workflow named "build" can neither publish on beta nor raise an approval prompt).
     if: >-
       github.repository == 'grassfieldhq/grassfield-packages' &&
       (github.event_name == 'push' ||
@@ -47,7 +48,7 @@ jobs:
       fail-fast: false
       matrix:
         channel: [stable, beta]
-    # The owner approves each run (required reviewer) and only main may deploy to it; it holds that channel's key and
+    # The owner approves each run of stable, beta runs without; only main may deploy to either. It holds that channel's key and
     # storage credentials.
     environment: publish-${{ matrix.channel }}
     concurrency:

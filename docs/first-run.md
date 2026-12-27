@@ -1,7 +1,8 @@
 # First publication, step by step
 
 Owner decision of 2026-11-04: the repository goes live at https://packages.grassfield.site now, unannounced. The legal review
-stays mandatory before any announcement. Each step names who runs it. The first publication is **tag `v1.0.0-rc2`, beta
+stays mandatory before any announcement. (Since 2026-12-27 the review is closed, and beta publishes without an approval: where a
+step below asks one of `publish-beta`, there is none to give any more.) Each step names who runs it. The first publication is **tag `v1.0.0-rc2`, beta
 only** (O15): stable stays empty until after the legal review. Steps 3 to 6 are run by the integrator under the owner's
 delegation of 2026-11-04, which covers the tag, the approvals and the Worker deploy once the reviews pass; the owner remains
 the required reviewer in GitHub.
@@ -16,8 +17,8 @@ the R2 bucket `grassfield` is behind `packages.grassfield.site`. The tag poll wa
 | Step | Where | Who approves |
 |---|---|---|
 | build and test with a throwaway key | `build.yml` jobs `build`, `test` (no secret but the deploy key) | none |
-| sign a tag's tested release builds with the project's key, keep them under `releases/<channel>/` | `build.yml` job `release`, environment `publish-<channel>` | the owner, per channel |
-| build the catalog, sign it, publish the snapshot, write the pointer | `publish.yml`, environment `publish-<channel>`, one concurrency group per channel | the owner, per channel |
+| sign a tag's tested release builds with the project's key, keep them under `releases/<channel>/` | `build.yml` job `release`, environment `publish-<channel>` | stable: the owner; beta: none |
+| build the catalog, sign it, publish the snapshot, write the pointer | `publish.yml`, environment `publish-<channel>`, one concurrency group per channel | stable: the owner; beta: none |
 | the pointer rule and cache headers at the edge | `edge/` Worker | deployed by hand (below) |
 
 `release` runs only for a tag (`inputs.ref` starts with `v`) of `main`'s workflow. A plain tag (`vX.Y.Z`) goes to stable and
@@ -100,8 +101,8 @@ app data), and publishes nothing. What it asks of the owner:
 - **A new Omarchy release does not turn it red.** The pins are checked against the release `catalog/omarchy.lock` names, never against
   the one people have. Once an installed Omarchy's files differ from the pins, the Store refuses the setups, the AUR and "Get Flatpak…"
   until the pins move (`catalog/README.md`, "the pins"; what is open: `docs/STATE.md`).
-- **A change to publish**: merging it to `main` starts `publish.yml`, which waits for the approval of each channel, as before.
-  Approve `publish-beta` to publish it; `publish-stable` ends at "nothing to publish" while no release is built for it. A run that waits
+- **A change to publish**: merging it to `main` starts `publish.yml`: beta publishes it at once, stable waits for its approval.
+  `publish-stable` ends at "nothing to publish" while no release is built for it. A run that waits
   for its approval holds its channel: the next one (another merge, a release) waits behind it until it is approved, rejected or cancelled.
 - **After 60 days without activity** GitHub stops scheduled runs: a push, or "Run workflow" on `catalog`, starts them again.
 

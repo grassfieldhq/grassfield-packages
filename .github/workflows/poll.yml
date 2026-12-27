@@ -5,11 +5,11 @@
 # A tag is started only when it is new in both senses (docs/build-caches.md, "Starting a build on a tag"):
 #   - no "build <tag>" run of main exists (whatever its result: a failed build is rerun by hand; a branch run does not count), and
 #   - the public beta channel does not list it already (a tag's release goes to beta in every case, ADR-0033 e): the build
-#     workflow's release job stops at "stored already" only after the owner approved its environment, so a tag that is
-#     stored must not ask for that approval. The channel's signed notes list the releases (version "1.0.0rc3-1" for
+#     workflow's release job stops at "stored already" only once its environment let it in, after the owner's approval on
+#     stable, so a tag that is stored must not ask for that approval. The channel's signed notes list the releases (version "1.0.0rc3-1" for
 #     v1.0.0-rc3).
-# At most 3 builds are started per poll. The poll starts the build workflow on main, nothing more: the release and the
-# publication still wait for the owner's approval of the publish-stable and publish-beta environments. It holds no key and
+# At most 3 builds are started per poll. The poll starts the build workflow on main, nothing more; the release and the
+# publication follow by themselves on beta, and wait for the owner's approval on stable. So a new tag is what publishes on beta. It holds no key and
 # no bucket credential; the deploy key only lists the tags.
 name: poll grassfield tags
 on:

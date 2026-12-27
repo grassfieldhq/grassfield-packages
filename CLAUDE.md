@@ -14,9 +14,10 @@ docs/STATE.md (every session).
 
 ## Hard rules
 - Evidence before claims: command + exit code + output excerpt.
-- Publication is the owner's (decision of 2026-11-04: live at packages.grassfield.site, unannounced; the legal review of
-  grassfield `docs/master-prompt.md` §14 stays mandatory before any announcement). The publishing jobs run only in the
-  protected environments with the owner's approval. An agent never starts a run, deploys the Worker (`edge/`), writes to
+- Publication is the owner's (decision of 2026-11-04: live at packages.grassfield.site, unannounced; announcing is the owner's
+  too; the legal review was closed on 2026-12-27, grassfield ADR-0109). The publishing jobs run only in the protected
+  environments: **stable with the owner's approval of each run, beta without** (owner decision of 2026-12-27). So a merge to
+  `main` or a new tag of grassfield reaches the people on beta by itself: review it as a publication. An agent never starts a run, deploys the Worker (`edge/`), writes to
   the bucket, sets a secret or variable, creates a tag or a GitHub release, or changes the repository's visibility.
 - The real signing key is the owner's: never create, request, print or store it. Tests use throwaway keys made inside a
   test container and removed with it.

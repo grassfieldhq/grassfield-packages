@@ -110,8 +110,8 @@ to list tags. It runs at :07, :17, :27, :37, :47, :57 and starts a build only fo
 main (runs of other branches do not count: they never reach the release job) and not listed by the public beta channel's
 signed notes (a stored tag must not raise an approval prompt; the notes list at most 20 releases, older tags fall back to
 the run check). At most 3 per poll, one poll at a time. Latency: at most 10 minutes plus GitHub's scheduling delay. It
-starts `build.yml` on main with `gh workflow run`; the release job and publish.yml still wait for the owner's approval of
-publish-stable and publish-beta.
+starts `build.yml` on main with `gh workflow run`; the release job and publish.yml then wait for the owner's approval of
+publish-stable, and go through publish-beta without one (since 2026-12-27).
 Variable to set: **`GRASSFIELD_TAG_POLL` = `on`** (repository variable; the secret `GRASSFIELD_DEPLOY_KEY` exists).
 
 ## Measurements
