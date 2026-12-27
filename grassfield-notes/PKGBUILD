@@ -19,11 +19,13 @@ _rev=106
 _commit=eeb95bebf933372f2732f5c3305a8bf3486c8164
 pkgname=grassfield-notes
 pkgver=${_cargover}.r${_rev}.g${_commit:0:7}
-pkgrel=1
+pkgrel=2
 pkgdesc="Grassfield Notes, a calm, private Markdown notebook"
 arch=(x86_64)
 url="https://github.com/grassfieldhq/grassfield-notes"
-license=(MIT)
+# The app is MIT; the rest is what the crates and fonts built into the binary ask for, MIT taken wherever it is offered
+# (THIRD-PARTY-LICENSES.txt and THIRD-PARTY-NOTICES.txt in the package).
+license=(MIT Apache-2.0 ISC MPL-2.0 OFL-1.1 Ubuntu-font-1.0 Unicode-3.0 Zlib)
 # eframe (features glow, wayland, x11, default_fonts): the binary links only libc, libm and libgcc_s; winit and glow open
 # libwayland-client, libxkbcommon and libEGL/libGL with dlopen at run time, so they are named here. The fonts are inside
 # the binary (default_fonts, monochrome_emoji_fonts): no fontconfig. xdg-utils: `xdg-open` and `xdg-mime` (open a note's
@@ -77,20 +79,40 @@ check() {
 }
 
 # Third-party licences: the crates linked into the binary with their versions and licence expressions (cargo's own metadata
-# through `cargo tree`, no extra tool), and the licence texts that ship inside the font crates (OFL, UFL and the like).
-# The legal review is the owner's; this only lists what Cargo.lock brings. Called from package() in the source directory.
+# through `cargo tree`, no extra tool), and the notices those licences ask to go with every copy: the licence, copyright and notice
+# files each crate publishes, each text once with the crates it covers. The texts of the fonts are also in fonts/, by crate.
+# Called from package() in the source directory.
 _licenses() { # outdir
-  local out=$1 host line name ver lic d f
+  local out=$1 host line name ver lic d f sum
+  local -a dirs
+  local -A text=() crates=()
+  local -a order=() bare=()
   host=$(rustc -vV | sed -n 's/host: //p')
   install -dm755 "$out"
   {
     printf 'Third-party crates of %s %s: name, version, licence expression (from Cargo.lock, by cargo tree).\n' "$pkgname" "$pkgver"
-    printf 'The licence texts of the fonts it embeds are in the fonts/ folder beside this file.\n\n'
+    printf 'Their licence and copyright texts are in THIRD-PARTY-NOTICES.txt; those of the fonts are also in the fonts/ folder.\n\n'
     cargo tree --frozen --offline -e normal --target "$host" --prefix none --format '{p}|{l}' |
       sed -e 's/ (\*)$//' -e 's/ ([^|]*)|/|/' -e 's/^\([^ ]*\) v\([^|]*\)|/\1 \2  /' | LC_ALL=C sort -u
   } >"$out/THIRD-PARTY-LICENSES.txt"
   while IFS= read -r line; do
     name=${line%% *} ver=${line#* } ver=${ver%%  *} lic=${line#*  }
+    [[ $name != "$_app"* ]] || continue # the app's own crates
+    # The registry's copy; a crate this source carries itself is under vendor/.
+    dirs=("${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"$name-$ver" "vendor/$name")
+    local found=
+    for d in "${dirs[@]}"; do
+      [[ -d $d ]] || continue
+      while IFS= read -r f; do
+        sum=$(tr -d '\r' <"$f" | sha256sum) sum=${sum%% *}
+        if [[ -z ${text[$sum]+x} ]]; then text[$sum]=$f; order+=("$sum"); fi
+        [[ ${crates[$sum]:-} == *" $name $ver,"* ]] || crates[$sum]+=" $name $ver,"
+        found=1
+      done < <(find "$d" -maxdepth 2 -type f \( -iname 'license*' -o -iname 'licence*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \
+        -o -iname 'unlicense*' -o -iname 'ofl*' -o -iname 'ufl*' \) ! -iname '*.rs' ! -iname '*.html' ! -iname '*.toml' | LC_ALL=C sort)
+      break
+    done
+    [[ -n $found ]] || bare+=("$name $ver  $lic  $(sed -n 's/^repository = "\(.*\)"$/\1/p' "$d/Cargo.toml" 2>/dev/null | head -n 1)")
     [[ $name == *font* || $lic == *OFL* || $lic == *UFL* || $lic == *Ubuntu-font* || $lic == *LicenseRef* ]] || continue
     for d in "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"$name-$ver"; do
       [[ -d $d ]] || continue
@@ -99,6 +121,20 @@ _licenses() { # outdir
       done
     done
   done < <(sed -n '/^$/,$p' "$out/THIRD-PARTY-LICENSES.txt" | grep -v '^$')
+  {
+    printf 'Notices of the third-party crates of %s %s, as each crate publishes them. A text several crates share stands once.\n' "$pkgname" "$pkgver"
+    for sum in "${order[@]}"; do
+      line=${crates[$sum]# }
+      printf '\n%s\n%s\n\n' '==============================================================================' "${line%,}" | fold -s -w 100
+      tr -d '\r' <"${text[$sum]}"
+      printf '\n'
+    done
+    if ((${#bare[@]})); then
+      printf '\n%s\nPublished without a licence file: name, version, licence, and the project that holds its text and its authors:\n\n' \
+        '=============================================================================='
+      printf '%s\n' "${bare[@]}"
+    fi
+  } >"$out/THIRD-PARTY-NOTICES.txt"
 }
 
 package() {

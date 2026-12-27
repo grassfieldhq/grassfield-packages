@@ -84,8 +84,10 @@ depends on them (grassfield ADR-0055).
   a barrier for a build script or a test.
   `cargo fetch --locked` in `prepare()` (crates are checked against `Cargo.lock`), an offline `cargo build --frozen
   --release`, `check()` running `cargo test --frozen --release` (headless), then `package()`, which also writes
-  `THIRD-PARTY-LICENSES.txt` (every linked crate, its version and licence expression, from `cargo tree`) and the licence
-  texts of the font crates under `/usr/share/licenses/<package>/`. The legal review of those licences is the owner's. `makedepends=(rust)`; the run-time libraries of eframe (wayland, libxkbcommon, libglvnd) are named in
+  `THIRD-PARTY-LICENSES.txt` (every linked crate, its version and licence expression, from `cargo tree`), `THIRD-PARTY-NOTICES.txt` (the
+  licence, copyright and notice texts those crates publish, each once with the crates it covers) and the licence texts of the
+  font crates under `/usr/share/licenses/<package>/`. `license=()` names what they ask for beside the app's MIT; a bump that brings a
+  new licence adds it there. `makedepends=(rust)`; the run-time libraries of eframe (wayland, libxkbcommon, libglvnd) are named in
   `depends` because they are opened with dlopen and show in no `NEEDED` list.
 - **The version**: `pkgver` = Cargo.toml's version + `.r<commits up to the pinned commit>` + `.g<first 7 hex of the commit>`,
   for example `0.4.0.r79.ga9e0e56` (Arch's form for a pinned non-tag commit; the count keeps versions ordered along `main`,
@@ -179,8 +181,8 @@ depends on them (grassfield ADR-0055).
 
 ## Status
 Going live, unannounced, by the owner's decision of 2026-11-04: the repository is public and its packages are served at
-https://packages.grassfield.site (Cloudflare R2 behind the Worker of `edge/`). The legal review stays mandatory before any
-announcement. The release job and `publish.yml` are enabled in the protected environments `publish-stable` and
+https://packages.grassfield.site (Cloudflare R2 behind the Worker of `edge/`). The owner closed the legal review on
+2026-12-27 (grassfield ADR-0109); announcing stays the owner's. The release job and `publish.yml` are enabled in the protected environments `publish-stable` and
 `publish-beta` (the owner approves each run; `main` only); the tag poll stays off. `grassfield-keyring` holds the owner's
 public key (fingerprint `E4921A382C349308BAA50D2F44C31B5D862EBEFA`). Nothing is published until the owner starts the first
 run: `docs/first-run.md`.
