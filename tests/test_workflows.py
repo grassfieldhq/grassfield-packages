@@ -28,6 +28,12 @@ WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workfl
 SWITCH = "${{ github.ref != 'refs/heads/main' && startsWith(github.ref, 'refs/heads/') }}"
 GATE = "env.USE_CACHE == 'true'"
 RELEASE_IF = "github.ref == 'refs/heads/main' && startsWith(inputs.ref, 'v')"
+PUBLISH_IF = (
+    "github.repository == 'grassfieldhq/grassfield-packages' && (github.event_name == 'push' || "
+    "(github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && "
+    "github.event.workflow_run.event == 'workflow_dispatch' && "
+    "github.event.workflow_run.head_repository.full_name == github.repository))"
+)
 INPUT = "${{ inputs.ref }}"
 # A suffixed tag (-betaN, -rcN) goes to beta only (O15), a plain one to stable and beta: build-channel.sh's own rule.
 RELEASE_CHANNELS = """${{ fromJSON(contains(inputs.ref, '-') && '["beta"]' || '["stable", "beta"]') }}"""
@@ -149,8 +155,6 @@ def release_problems(doc):
     release, test, build = jobs["release"], jobs["test"], jobs["build"]
     if release.get("if") != RELEASE_IF:
         out.append("the release job's condition changed")
-    if release["strategy"]["matrix"] != {"channel": RELEASE_CHANNELS} or release.get("environment") != "publish-${{ matrix.channel }}":
-        out.append("the release job's channels or their environments changed")
     if as_list(release.get("needs")) != ["test"]:
         out.append(f"the release job needs {as_list(release.get('needs'))}, not exactly ['test']")
     if as_list(test.get("needs")) != ["build"]:
@@ -176,6 +180,26 @@ def release_problems(doc):
     if any(uploads(release)) or any(str(s.get("uses", "")).startswith("actions/checkout") and (s.get("with") or {}).get("repository")
                                     for s in release["steps"]):
         out.append("the release job uploads an artifact or checks out another repository")
+    return out
+
+
+def channel_problems(docs):
+    """The two jobs that hold the key and the bucket: each run works on its matrix's channel, in that channel's environment."""
+    out = []
+    release, publish = docs["build.yml"]["jobs"]["release"], docs["publish.yml"]["jobs"]["publish"]
+    for name, job, channels in (("release", release, RELEASE_CHANNELS), ("publish", publish, ["stable", "beta"])):
+        if job["strategy"] != {"fail-fast": False, "matrix": {"channel": channels}}:
+            out.append(f"the {name} job's channels changed, or one channel's refusal now stops the other")
+        if job.get("environment") != "publish-${{ matrix.channel }}":
+            out.append(f"the {name} job leaves its channel's environment")
+        if (job.get("env") or {}).get("CHANNEL") != "${{ matrix.channel }}" or any("CHANNEL" in (s.get("env") or {}) for s in job["steps"]):
+            out.append(f"the {name} job works on another channel than its environment's")
+    if " ".join(str(publish.get("if")).split()) != PUBLISH_IF:
+        out.append("the publish job's condition changed")
+    for name, doc in docs.items():
+        for job_id, job in doc["jobs"].items():
+            if "environment" in job and (name, job_id) not in (("build.yml", "release"), ("publish.yml", "publish")):
+                out.append(f"{name}: the job {job_id} enters an environment")
     return out
 
 
@@ -319,6 +343,9 @@ class TheRealWorkflows(Guards):
         script = (WORKFLOWS.parent.parent / "scripts" / "build-channel.sh").read_text()
         self.assertIn("if [[ $version == *-* ]]; then channels=(beta); else channels=(stable beta); fi\n", script)
 
+    def test_each_channel_keeps_its_environment(self):
+        self.assertEqual(channel_problems(self.docs), [])
+
     def test_the_release_job(self):
         self.assertEqual(release_problems(self.docs["build.yml"]), [])
         self.assertEqual(as_list(self.docs["build.yml"]["jobs"]["release"]["needs"]), ["test"])
@@ -421,19 +448,26 @@ class MutationsAreCaught(Guards):
                 d["build.yml"]["jobs"]["release"]["needs"] = needs
             self.caught(release_problems, mutated(go), "build.yml")
 
-    def test_the_release_job_asks_stable_for_a_suffixed_tag_or_leaves_its_environment(self):
-        def both(d):
-            d["build.yml"]["jobs"]["release"]["strategy"]["matrix"]["channel"] = ["stable", "beta"]
-        self.caught(release_problems, mutated(both), "build.yml")
+    def test_a_job_that_holds_the_key_leaves_its_channel(self):
+        build, publish = ("build.yml", "release"), ("publish.yml", "publish")
 
-        def more(d):
-            d["build.yml"]["jobs"]["release"]["strategy"]["matrix"]["include"] = [{"channel": "stable"}]
-        self.caught(release_problems, mutated(more), "build.yml")
-
-        for environment in ("publish-beta", None):
-            def go(d, environment=environment):
-                d["build.yml"]["jobs"]["release"]["environment"] = environment
-            self.caught(release_problems, mutated(go), "build.yml")
+        def change(where, fn):
+            return mutated(lambda d: fn(d[where[0]]["jobs"][where[1]]))
+        for where in (build, publish):
+            for fn in (
+                lambda j: j["strategy"]["matrix"].update(channel=["beta", "stable"]),
+                lambda j: j["strategy"]["matrix"].update(include=[{"channel": "stable"}]),
+                lambda j: j["strategy"].update({"fail-fast": True}),
+                lambda j: j.update(environment="publish-beta"),
+                lambda j: j.pop("environment"),
+                lambda j: j["env"].update(CHANNEL="stable"),
+                lambda j: j["steps"][-1].setdefault("env", {}).update(CHANNEL="stable"),
+            ):
+                self.caught(channel_problems, change(where, fn))
+        self.caught(channel_problems, change(build, lambda j: j["strategy"]["matrix"].update(channel=["stable", "beta"])))
+        self.caught(channel_problems, change(publish, lambda j: j.pop("if")))
+        self.caught(channel_problems, mutated(lambda d: d["build.yml"]["jobs"].update(
+            again={**d["build.yml"]["jobs"]["release"], "if": "true", "environment": "publish-beta"})))
 
     def test_the_release_job_downloads_something_else(self):
         def other_name(d):

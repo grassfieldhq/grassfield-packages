@@ -1,5 +1,5 @@
 # Grassfield packages — Current State
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Done
 - Repository created (private) with README, LICENSE (MIT), CLAUDE.md and this file.
@@ -576,7 +576,17 @@ Last updated: 2026-12-27
   plain `vX.Y.Z` tag reaches beta before stable is approved; both environments hold the same signing key, so what protects it on
   beta is who can write to `main`. Contract: grassfield ADR-0033 b.7 says "the owner approves each run" and needs its amendment.
 
+- 2026-12-28, the build of a suffixed tag has no `release` job for stable. With stable's approval kept and beta's removed, the
+  run of `v1.0.0-rc16` waited for an approval of `publish-stable` that writes nothing, and `publish.yml`, which starts only
+  when the whole run has succeeded, waited with it. A plain `vX.Y.Z` tag still has both jobs: its publication on beta waits for
+  the owner's answer about stable, and does not start if the answer is no (the entry above says otherwise: open question
+  below). `publish.yml` still asks for `publish-stable` after each run; beta does not wait for that one.
+  `tests/test_workflows.py` pins the channels, the environments and the conditions of both jobs.
+
 ## Open questions (owner)
+- **Beta of a plain tag** (2026-12-28). The decision of 2026-12-27 lets beta publish without an approval, but for a `vX.Y.Z` tag it waits
+  for stable's (above). Either publish beta as soon as its own `release` job is done, or keep the wait and say so in grassfield
+  ADR-0033. Recommended: keep it; a plain tag is rare, and the owner is there for stable.
 - **The date of an unchanged catalog** (2026-12-26; grassfield's usage audit, A6-06). The Store calls a catalog older than 30 days
   old, in its settings, and the publisher leaves an unchanged one alone, so its date moves only when we change something. Either:
   1. as today: the date says when the catalog last changed, and the weekly check says it still holds;
@@ -599,15 +609,9 @@ Last updated: 2026-12-27
   - the app name "Grassfield Store" and "Get" / "Open" stay, with the macOS command labels.
   The owner closed the legal review on 2026-12-27 (grassfield ADR-0109); publishing and announcing stay the owner's.
 
-- 2026-12-28, the build of a suffixed tag has no `release` job for stable: with stable's approval kept and beta's removed, the
-  run of `v1.0.0-rc16` waited for an approval of `publish-stable` that writes nothing, and `publish.yml`, which starts when
-  the run completes, waited with it. A plain tag still has both jobs, so its publication on beta waits for the owner's answer
-  about stable. `tests/test_workflows.py` holds the two lists to `build-channel.sh`'s rule.
-
 ## Owner steps
-- Beta without an approval, stable with one (owner decision of 2026-12-27): in GitHub, Settings › Environments › `publish-beta`, clear
-  "Required reviewers" and keep the deployment branches at `main` only. `publish-stable` does not change. Until it is done a
-  run of beta still waits.
+- Done (2026-12-27): beta without an approval, stable with one. The beta `release` job of
+  `v1.0.0-rc16` (run 52203428795) started 4 seconds after it was made, with no approval on the run; stable's waits for the owner.
 - Done (2026-11-04): the deploy key, the protected `publish-stable` and `publish-beta` environments (required reviewer,
   main only) with the signing key and storage secrets, the Worker and its routes. The integrator may tag, approve the
   publish runs and deploy the Worker after the reviews pass (owner delegation of 2026-11-04); announcing stays the owner's.
