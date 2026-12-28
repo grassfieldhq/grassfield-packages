@@ -1,5 +1,5 @@
 # Grassfield packages — Current State
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Done
 - Repository created (private) with README, LICENSE (MIT), CLAUDE.md and this file.
@@ -574,14 +574,25 @@ Last updated: 2026-12-27
   build-caches and the comments of the workflows. No job changed: the reviewers are a setting of each environment ("Owner steps").
   What follows from it: a merge to `main`, a new tag (the poll) and the toolkit watch's rebuild reach beta with nobody asked; a
   plain `vX.Y.Z` tag reaches beta before stable is approved; both environments hold the same signing key, so what protects it on
-  beta is who can write to `main`. Contract: grassfield ADR-0033 b.7 says "the owner approves each run" and needs its amendment.
+  beta is who can write to `main`. Contract: grassfield ADR-0033 (amended on 2026-12-27).
+
+- 2026-12-28, the build of a suffixed tag has no `release` job for stable. With stable's approval kept and beta's removed, the
+  run of `v1.0.0-rc16` waited for an approval of `publish-stable` that writes nothing, and `publish.yml`, which starts only
+  when the whole run has succeeded, waited with it. A plain `vX.Y.Z` tag still has both jobs: its publication on beta waits for
+  the owner's answer about stable, and does not start if the answer is no (the entry above says otherwise: open question
+  below). Its beta build is signed and stored by then, so the next push to `main` publishes it on beta all the same. `publish.yml` still asks for `publish-stable` after each run; beta does not wait for that one.
+  `tests/test_workflows.py` pins the channels, the environments and the conditions of both jobs.
 
 ## Open questions (owner)
+- **Beta of a plain tag** (2026-12-28). The decision of 2026-12-27 lets beta publish without an approval, but for a `vX.Y.Z` tag it waits
+  for stable's (above). Either publish beta as soon as its own `release` job is done, or keep the wait and say so in grassfield
+  ADR-0033. Recommended: keep it; a plain tag is rare, and the owner is there for stable. A "no" to stable does not hold beta
+  back for long: the next push to `main` publishes the stored build, unless it is withdrawn (`scripts/rollback.sh`).
 - **The date of an unchanged catalog** (2026-12-26; grassfield's usage audit, A6-06). The Store calls a catalog older than 30 days
   old, in its settings, and the publisher leaves an unchanged one alone, so its date moves only when we change something. Either:
   1. as today: the date says when the catalog last changed, and the weekly check says it still holds;
   2. the publisher publishes an unchanged catalog again once the published one is two weeks old, and `publish.yml` also starts
-     twice a month: ADR-0037 g.2 is amended first in grassfield, and each start asks the approval of both channels.
+     twice a month: ADR-0037 g.2 is amended first in grassfield, and each start asks the approval of stable.
      Recommended: a date that moves also tells a Store that it is not being served an old copy.
 - Settled (2026-12-27, the owner): the Store supports the Omarchy versions Grassfield supports, and nothing leaves the catalog. It is done in
   grassfield, not here: the Store carries the list of what Omarchy's recipes run for each release it was read against, 4.6.0 to 4.6.3
@@ -600,16 +611,13 @@ Last updated: 2026-12-27
   The owner closed the legal review on 2026-12-27 (grassfield ADR-0109); publishing and announcing stay the owner's.
 
 ## Owner steps
-- Beta without an approval, stable with one (owner decision of 2026-12-27): in GitHub, Settings › Environments › `publish-beta`, clear
-  "Required reviewers" and keep the deployment branches at `main` only. `publish-stable` does not change. Until it is done a
-  run of beta still waits.
+- Done (2026-12-27): beta without an approval, stable with one. The beta `release` job of
+  `v1.0.0-rc16` (run 52203428795) started 4 seconds after it was made, with no approval on the run; stable's waits for the owner.
 - Done (2026-11-04): the deploy key, the protected `publish-stable` and `publish-beta` environments (required reviewer,
   main only) with the signing key and storage secrets, the Worker and its routes. The integrator may tag, approve the
   publish runs and deploy the Worker after the reviews pass (owner delegation of 2026-11-04); announcing stays the owner's.
 - Optional: a token secret in grassfield for an immediate build on a tag.
-- After the merge of `claude/adoring-goldberg-mzvdoy` (2026-12-26): approve `publish-beta` of the run that the merge starts (the
-  catalog with every name and sentence, dated that day). The two apps' new versions (2026-12-27) come with the
-  next build of a grassfield tag, and the approvals of that build.
+- Done (2026-12-28): `v1.0.0-rc16` is on beta, with Sanaga 0.7.0 and Notes 1.1.0 (build run 52203428795, publish run 52233771052).
 
 ## Next
 - The integrator's review of step 3c part 3's half (this branch's PR, Get Flatpak's command pinned), with grassfield's

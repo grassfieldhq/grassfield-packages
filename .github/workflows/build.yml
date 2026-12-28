@@ -277,7 +277,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: [stable, beta]
+        # A suffixed tag (-betaN, -rcN) goes to beta only (O15, scripts/build-channel.sh): no job for stable then, which
+        # would ask the owner to approve a run that writes nothing, and publish.yml would wait for that answer.
+        channel: ${{ fromJSON(contains(inputs.ref, '-') && '["beta"]' || '["stable", "beta"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # The publisher's environments (publish.yml): main only, the owner approves each run of stable; each holds that channel's key
