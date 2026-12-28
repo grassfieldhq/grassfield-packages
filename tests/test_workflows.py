@@ -13,6 +13,7 @@ on in-memory mutations of them (a problem each), so that a guard that stops guar
 """
 
 import copy
+import json
 import os
 import pathlib
 import re
@@ -28,6 +29,8 @@ SWITCH = "${{ github.ref != 'refs/heads/main' && startsWith(github.ref, 'refs/he
 GATE = "env.USE_CACHE == 'true'"
 RELEASE_IF = "github.ref == 'refs/heads/main' && startsWith(inputs.ref, 'v')"
 INPUT = "${{ inputs.ref }}"
+# A suffixed tag (-betaN, -rcN) goes to beta only (O15), a plain one to stable and beta: build-channel.sh's own rule.
+RELEASE_CHANNELS = """${{ fromJSON(contains(inputs.ref, '-') && '["beta"]' || '["stable", "beta"]') }}"""
 # Actions that cache without "cache" in their name, or by an input.
 KNOWN_CACHING_ACTIONS = (
     "gradle/actions/setup-gradle", "gradle/gradle-build-action", "docker/build-push-action", "docker/bake-action",
@@ -146,6 +149,8 @@ def release_problems(doc):
     release, test, build = jobs["release"], jobs["test"], jobs["build"]
     if release.get("if") != RELEASE_IF:
         out.append("the release job's condition changed")
+    if release["strategy"]["matrix"] != {"channel": RELEASE_CHANNELS} or release.get("environment") != "publish-${{ matrix.channel }}":
+        out.append("the release job's channels or their environments changed")
     if as_list(release.get("needs")) != ["test"]:
         out.append(f"the release job needs {as_list(release.get('needs'))}, not exactly ['test']")
     if as_list(test.get("needs")) != ["build"]:
@@ -307,6 +312,13 @@ class TheRealWorkflows(Guards):
         for key in ("mode", "pacman-cache", "ccache", "data", "after"):
             self.assertIn(GATE, str(ids[key].get("if", "")), key)
 
+    def test_the_release_channels_are_those_of_the_build(self):
+        """The two lists of the matrix, and the rule of scripts/build-channel.sh that they repeat."""
+        suffixed, plain = (json.loads(x) for x in re.findall(r"'(\[[^']*\])'", RELEASE_CHANNELS))
+        self.assertEqual((suffixed, plain), (["beta"], ["stable", "beta"]))
+        script = (WORKFLOWS.parent.parent / "scripts" / "build-channel.sh").read_text()
+        self.assertIn("if [[ $version == *-* ]]; then channels=(beta); else channels=(stable beta); fi\n", script)
+
     def test_the_release_job(self):
         self.assertEqual(release_problems(self.docs["build.yml"]), [])
         self.assertEqual(as_list(self.docs["build.yml"]["jobs"]["release"]["needs"]), ["test"])
@@ -407,6 +419,20 @@ class MutationsAreCaught(Guards):
         for needs in (["test", "build"], "build", [], ["build", "test"], ["test", "extra"]):
             def go(d, needs=needs):
                 d["build.yml"]["jobs"]["release"]["needs"] = needs
+            self.caught(release_problems, mutated(go), "build.yml")
+
+    def test_the_release_job_asks_stable_for_a_suffixed_tag_or_leaves_its_environment(self):
+        def both(d):
+            d["build.yml"]["jobs"]["release"]["strategy"]["matrix"]["channel"] = ["stable", "beta"]
+        self.caught(release_problems, mutated(both), "build.yml")
+
+        def more(d):
+            d["build.yml"]["jobs"]["release"]["strategy"]["matrix"]["include"] = [{"channel": "stable"}]
+        self.caught(release_problems, mutated(more), "build.yml")
+
+        for environment in ("publish-beta", None):
+            def go(d, environment=environment):
+                d["build.yml"]["jobs"]["release"]["environment"] = environment
             self.caught(release_problems, mutated(go), "build.yml")
 
     def test_the_release_job_downloads_something_else(self):

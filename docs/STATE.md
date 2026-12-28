@@ -599,6 +599,11 @@ Last updated: 2026-12-27
   - the app name "Grassfield Store" and "Get" / "Open" stay, with the macOS command labels.
   The owner closed the legal review on 2026-12-27 (grassfield ADR-0109); publishing and announcing stay the owner's.
 
+- 2026-12-28, the build of a suffixed tag has no `release` job for stable: with stable's approval kept and beta's removed, the
+  run of `v1.0.0-rc16` waited for an approval of `publish-stable` that writes nothing, and `publish.yml`, which starts when
+  the run completes, waited with it. A plain tag still has both jobs, so its publication on beta waits for the owner's answer
+  about stable. `tests/test_workflows.py` holds the two lists to `build-channel.sh`'s rule.
+
 ## Owner steps
 - Beta without an approval, stable with one (owner decision of 2026-12-27): in GitHub, Settings › Environments › `publish-beta`, clear
   "Required reviewers" and keep the deployment branches at `main` only. `publish-stable` does not change. Until it is done a

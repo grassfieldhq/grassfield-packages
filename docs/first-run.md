@@ -22,8 +22,8 @@ the R2 bucket `grassfield` is behind `packages.grassfield.site`. The tag poll wa
 | the pointer rule and cache headers at the edge | `edge/` Worker | deployed by hand (below) |
 
 `release` runs only for a tag (`inputs.ref` starts with `v`) of `main`'s workflow. A plain tag (`vX.Y.Z`) goes to stable and
-beta; a `-betaN` or `-rcN` tag to beta only (`build-channel.sh`, O15); for the other channel the `release` job finds no
-release build and stops with "this tag does not go to ...": approve or reject it, nothing is written either way.
+beta; a `-betaN` or `-rcN` tag to beta only (`build-channel.sh`, O15), and has no `release` job for stable: nothing waits
+for an approval between the build and the publication on beta.
 `publish.yml` does nothing for a channel with no release build and no pointer (a catalog alone cannot start a channel).
 
 ## Steps
@@ -55,7 +55,7 @@ release build and stops with "this tag does not go to ...": approve or reject it
 
    It builds in a throwaway Arch container (about an hour), then `test` installs the packages in a fresh container.
 5. **Integrator**: approve the `release` job of each channel the tag goes to (`publish-beta` alone for `v1.0.0-rc2`; the
-   `publish-stable` job finds no release build and writes nothing; `publish-stable` and `publish-beta` for a plain `vX.Y.Z`,
+   `publish-stable` job found no release build and wrote nothing, and is no longer made for such a tag; `publish-stable` and `publish-beta` for a plain `vX.Y.Z`,
    after the legal review). It prepares without
    the key, signs with it (no network), checks as a client checks (keyring byte for byte `keyring/`), and uploads under
    `releases/<channel>/<version>/`, the database last.
