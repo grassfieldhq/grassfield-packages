@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build one bundled app (grassfield-sanaga or grassfield-notes) in its OWN throwaway container and hand on the one
-# .pkg.tar.zst, nothing else (README.md, "Bundled apps"; review of grassfield-packages PR #22).
+# Build one bundled app (grassfield-sanaga, grassfield-notes or grassfield-cast-helper) in its OWN throwaway container and
+# hand on the one .pkg.tar.zst, nothing else (README.md, "Bundled apps"; review of grassfield-packages PR #22).
 #
 #   build-app.sh --app NAME --out DIR
 #
@@ -14,6 +14,8 @@
 #   - only the package file leaves, through --out, and it is NOT trusted: scripts/app-repack.sh (a third container, no network)
 #     rebuilds it from a tree libarchive extracted, and only that repacked file reaches build-channel.sh, which takes it through
 #     scripts/app-ingest.sh and scripts/app-check.sh before it signs or installs anything.
+# grassfield-cast-helper is Go: its three modules are fetched the way the crates are (prepare(), checked against the source's
+# own go.sum) and compiling them runs nothing of theirs; the rest of this holds for it as it is.
 # Before anything is built: scripts/pin-check.sh (the PKGBUILD's pin) and `bump-app.sh --verify` (the pin is on the app's
 # main and the archive's checksum is the one the PKGBUILD says; this container has the network).
 # The network stays on: pacman, `cargo fetch --locked` in prepare() and the source download need it, and one container
@@ -23,14 +25,14 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 app="" out=""
-usage() { echo "usage: build-app.sh --app grassfield-sanaga|grassfield-notes --out DIR" >&2; exit 2; }
+usage() { echo "usage: build-app.sh --app grassfield-sanaga|grassfield-notes|grassfield-cast-helper --out DIR" >&2; exit 2; }
 die() { echo "build-app.sh: $*" >&2; exit 1; }
 while (($#)); do
   [[ $# -ge 2 ]] || usage
   case $1 in --app) app=$2 ;; --out) out=$2 ;; *) usage ;; esac
   shift 2
 done
-case $app in grassfield-sanaga | grassfield-notes) ;; *) usage ;; esac
+case $app in grassfield-sanaga | grassfield-notes | grassfield-cast-helper) ;; *) usage ;; esac
 [[ -d $out ]] || usage
 [[ -f /.dockerenv && $EUID == 0 ]] || { echo "build-app.sh: refused: runs only as root inside a throwaway container" >&2; exit 2; }
 [[ -z ${GRASSFIELD_SIGNING_KEY+x}${GRASSFIELD_SIGNING_PASSPHRASE+x} ]] || { echo "build-app.sh: refused: no key meets a build" >&2; exit 2; }

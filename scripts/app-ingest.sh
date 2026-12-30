@@ -3,9 +3,9 @@
 #
 #   app-ingest.sh NAME APPS_DIR TREE OUT
 #
-# NAME is grassfield-sanaga or grassfield-notes. The package file this repository's PKGBUILD names (NAME-<pkgver>-<pkgrel>-
-# x86_64.pkg.tar.zst) is taken, copied to OUT, after scripts/app-check.sh passed it (pinned PKGBUILD, allowed paths only,
-# no scriptlet, its dependency lines, built from this very PKGBUILD):
+# NAME is grassfield-sanaga, grassfield-notes or grassfield-cast-helper. The package file this repository's PKGBUILD names
+# (NAME-<pkgver>-<pkgrel>-x86_64.pkg.tar.zst) is taken, copied to OUT, after scripts/app-check.sh passed it (pinned
+# PKGBUILD, allowed paths only, no scriptlet, its dependency lines, built from this very PKGBUILD):
 #   - from TREE if a release build or channel there holds that name (the way grassfield-keyring is reused; the caller checks
 #     its signature, which needs the key): "reused <path>", and its .sig is copied too, a missing .sig is refused;
 #   - otherwise from APPS_DIR, where scripts/build-app.sh left it, from another container than this build's: "built <path>".

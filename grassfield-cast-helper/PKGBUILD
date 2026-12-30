@@ -1,0 +1,112 @@
+# grassfield-cast-helper: cast-helper (https://github.com/Conava/cast-helper), the program of someone else's that Grassfield's
+# Wireless Display runs to send a display and its sound to a Google Cast television (grassfield ADR-0118,
+# docs/specs/wireless-display.md). It is optional: grassfield-desktop names it in its optdepends, Settings > Displays installs
+# it when the person asks, and nothing else brings it.
+#
+# The name: a channel holds only packages named grassfield-* (grassfield ADR-0033 b.6), and Settings asks pacman for this one, so
+# that no other repository's `cast-helper` is taken for it. It provides `cast-helper`, the program's own name, and conflicts
+# with it: a package built from the AUR owns the same /usr/bin/cast-helper.
+#
+# Built from ONE pinned commit, the one of the upstream release v$pkgver, like the two bundled apps: GitHub's archive of it
+# with its SHA-256 (grassfield-notes/PKGBUILD says why an archive). A bump changes _commit, pkgver and the checksum together,
+# from one command, and goes through review (README.md, "The optional program"):
+#   scripts/bump-app.sh grassfield-cast-helper <full 40-hex commit of the release's tag>
+# _protocol is the one thing a bump does not write: it is the protocol Grassfield was written against. prepare() refuses a
+# source that speaks another one, until somebody has read what changed. Any other change to this file is a new pkgrel.
+_app=cast-helper
+_protocol=9
+_commit=f1a50cd17fe4d1ded999f34a2d89da337f009c2c
+pkgname=grassfield-cast-helper
+pkgver=0.5.0
+pkgrel=1
+pkgdesc="Sends a display and its sound to a Google Cast television, for Grassfield's Wireless Display"
+arch=(x86_64)
+url="https://github.com/Conava/cast-helper"
+# cast-helper is MIT. Built into the binary: ebitengine/purego Apache-2.0, godbus/dbus BSD-2-Clause, Go's own library
+# BSD-3-Clause (golang.org/x/sys, BSD-3-Clause, is fetched too: only other systems than Linux use it).
+license=(MIT Apache-2.0 BSD-2-Clause BSD-3-Clause)
+# The binary opens GStreamer with dlopen at run time, so no NEEDED list says any of this. The libraries are gstreamer's and
+# gst-plugins-base-libs'; the plugins: Opus (base), the H.264 and H.265 parsers and NVIDIA's encoder (bad-libs), the other
+# graphics cards' encoder (va), the screen's picture and sound (pipewire). avahi: the search. pipewire: pw-metadata, which
+# gives the sound to the television and back.
+depends=(
+  glibc
+  avahi
+  gstreamer
+  gst-plugins-base-libs
+  gst-plugins-base
+  gst-plugins-bad-libs
+  gst-plugin-va
+  gst-plugin-pipewire
+  pipewire
+)
+optdepends=(
+  'gst-plugins-ugly: a computer whose graphics card cannot encode H.264'
+  'gst-plugins-good: films and photos sent as files (Grassfield does not use it)'
+)
+makedepends=(go)
+provides=("cast-helper=$pkgver")
+conflicts=(cast-helper)
+# The linker strips the binary (-s -w): makepkg leaves it alone, so what check() ran is what ships. The debug package is not
+# part of the channel.
+options=(!strip !debug)
+source=("$pkgname-$_commit.tar.gz::$url/archive/$_commit.tar.gz")
+sha256sums=('57c07ead183d831fcf27ab5ad0e4be0b7a3acea8031103ebdb3b48ef049cc19e')
+
+# Go for this build alone: no toolchain but the installed one (go.mod could ask for a download), no settings and no workspace
+# from outside, no C compiler, no version control program, and go.mod and go.sum are read, never written.
+_go() {
+  export GOPATH="$srcdir/go" GOCACHE="$srcdir/go-cache" GOENV=off GOWORK=off GOTOOLCHAIN=local CGO_ENABLED=0 GOVCS='*:off'
+  export GOFLAGS='-mod=readonly -modcacherw -trimpath -buildmode=pie'
+}
+
+prepare() {
+  cd "$srcdir/$_app-$_commit"
+  grep -Fqx "const version = \"$pkgver\"" main.go ||
+    { echo "main.go is not version $pkgver: use scripts/bump-app.sh" >&2; return 1; }
+  grep -Fqx "const protocolVersion = $_protocol" main.go ||
+    { echo "main.go does not speak protocol $_protocol, the one Grassfield was written against: read what changed" >&2; return 1; }
+  _go
+  # The only network step: the modules of go.mod, each checked against the go.sum of the pinned archive. One proxy, no way around
+  # it. A module go.sum does not name stops build(): -mod=readonly never adds a line.
+  GOPROXY=https://proxy.golang.org go mod download
+  GOPROXY=off go mod verify
+}
+
+build() {
+  cd "$srcdir/$_app-$_commit"
+  _go
+  # Compiling runs nothing of the source: Go has no build scripts, and cgo is off.
+  GOPROXY=off go build -ldflags '-s -w' -o "$_app" .
+}
+
+# The program answers, as Grassfield asks it: its version, its protocol, and what it misses. With depends=() installed, that is only
+# what a build container cannot have: avahi's daemon, and a graphics card that encodes (it then asks for gst-plugins-ugly).
+# Upstream's own tests are not run: they want a network, and run for minutes on real time.
+check() {
+  cd "$srcdir/$_app-$_commit"
+  local report
+  report=$(./"$_app" <<<'{"cmd":"check"}')
+  [[ $report == *"\"protocol\":$_protocol,\"version\":\"$pkgver\""* && $report =~ \"missing\":\[(\"avahi\")?,?(\"gst-plugins-ugly\")?\] ]] ||
+    { echo "cast-helper's own check is not the one expected: $report" >&2; return 1; }
+}
+
+package() {
+  cd "$srcdir/$_app-$_commit"
+  _go
+  local out=$pkgdir/usr/share/licenses/$pkgname modules module dir f found
+  install -Dm755 "$_app" "$pkgdir/usr/bin/$_app"
+  install -Dm644 LICENSE "$out/LICENSE"
+  # The licence files of every module of go.mod, and Go's own: its library is in the binary.
+  install -m644 /usr/share/licenses/go/LICENSE "$out/LICENSE.go"
+  modules=$(GOPROXY=off go list -m -f '{{if not .Main}}{{.Path}} {{.Dir}}{{end}}' all)
+  while read -r module dir; do
+    found=
+    for f in "$dir"/{LICENSE,COPYING,NOTICE,PATENTS}*; do
+      [[ -f $f ]] || continue
+      install -m644 "$f" "$out/${f##*/}.${module//\//-}"
+      found=1
+    done
+    [[ -n $found ]] || { echo "$module has no licence file" >&2; return 1; }
+  done <<<"$modules"
+}

@@ -14,7 +14,9 @@
 # keyring/ trusts (a package file name never changes content: grassfield-keyring, which every release names); the
 # release's grassfield-keyring must be keyring/'s, the whole package (keyring-check.sh); repo-add makes the
 # database again (without --include-sigs it records no signature: pacman fetches each .sig beside its package); every
-# signature that sign must make is removed (the build's throwaway ones, the databases' and the notes').
+# signature that sign must make is removed (the build's throwaway ones, the databases' and the notes'). An optional package
+# (scripts/app-lib.sh) that --published holds (published-optional.sh put it there: the channel's current one) joins the release,
+# published file and signature, on the same condition, when the release has none or an older one: a channel never goes back.
 # sign: only gpg runs. The release folder must hold nothing but regular files named grassfield.db, grassfield.files,
 # grassfield-notes.json or grassfield-*.pkg.tar.zst, or those names with .sig; each such file without a .sig gets one by
 # --key. It reads no file's content but to sign it. A passphrase, when the key has one, comes from
@@ -58,6 +60,26 @@ if [[ $mode == prepare ]]; then
   [[ -z $published ]] || published=$(realpath -m "$published")
   cd "$release"
   for f in grassfield.db grassfield.files grassfield-notes.json; do [[ -f $f ]] || die "$release has no $f"; done
+  # shellcheck source=app-lib.sh
+  source "$self/app-lib.sh"
+  version() { local v=${2##*/}; v=${v#"$1-"}; echo "${v%-x86_64.pkg.tar.zst}"; } # package file -> pkgver-pkgrel
+  kept=()
+  for name in "${optional_apps[@]}"; do
+    [[ -n $published ]] || continue
+    mapfile -t new < <(find . -maxdepth 1 -name "$name-*.pkg.tar.zst")
+    own=${new[0]:-} own=${own##*/}
+    # The published file of the build's own name is a published package like the others (below).
+    mapfile -t old < <(find "$published" -maxdepth 1 -name "$name-*.pkg.tar.zst" ! -name "$own")
+    ((${#old[@]})) || continue
+    ((${#old[@]} == 1 && ${#new[@]} < 2)) || die "more than one $name"
+    if [[ -n $own ]]; then
+      [[ $(vercmp "$(version "$name" "$own")" "$(version "$name" "${old[0]}")") == -* ]] || continue
+      echo "::warning title=$name goes back in this build::$own is older than the published ${old[0]##*/}, which stays: raise its version (README.md)."
+      rm -f "$own" "$own.sig" || die "cannot take $own out"
+    fi
+    cp "${old[0]}" . || die "cannot copy ${old[0]}"
+    kept+=("${old[0]##*/}") # its signature is checked below, like every published package's
+  done
   mapfile -t packages < <(ls ./*.pkg.tar.zst 2>/dev/null)
   ((${#packages[@]})) || die "$release holds no package"
   trusted() { # file: file.sig is by a key keyring/ trusts and does not revoke
@@ -84,7 +106,7 @@ if [[ $mode == prepare ]]; then
   # The bundled apps this release ships, built or published, are the PKGBUILDs in git, and a release whose desktop depends on
   # one holds it (scripts/release-apps-check.sh). A published package of the same name replaced the new build above after a
   # signature check only: a PKGBUILD changed without a new pkgrel would ship the old package after the new one was tested.
-  "$self/release-apps-check.sh" . || die "the bundled apps of $release are not the PKGBUILDs' (see above)"
+  "$self/release-apps-check.sh" . "${kept[@]}" || die "the bundled apps of $release are not the PKGBUILDs' (see above)"
   work=$(mktemp -d)
   repo-add --quiet "$work/grassfield.db.tar.gz" "${packages[@]}" >/dev/null || die "repo-add"
   cp -L "$work/grassfield.db.tar.gz" grassfield.db

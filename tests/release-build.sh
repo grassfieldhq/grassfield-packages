@@ -123,6 +123,75 @@ echo tampered >>"$store/stable/x86_64/snap/$id/grassfield-notes.json"
 /p/scripts/check-tree.sh --tree "$store" --trusted >/tmp/check.log 2>&1; rc=$?
 expect "a snapshot file that is not the one its manifest records -> exit 1 ($(grep -m1 FAIL /tmp/check.log))" test "$rc" == 1
 
+echo "== an optional package the next release could not build stays in the channel (scripts/app-lib.sh, optional_apps)"
+# The scripts as they are, with one name in the list whatever it holds today.
+mkdir -p /w/p && cp -r /p/scripts /p/tools /p/keyring /w/p/
+sed -i 's/^optional_apps=(.*)$/optional_apps=(grassfield-cast-helper)/' /w/p/scripts/app-lib.sh
+mkdir -p /w/p/grassfield-cast-helper && c0=$(printf '%040d' 0)
+cat >/w/p/grassfield-cast-helper/PKGBUILD <<EOF
+_commit=$c0
+pkgname=grassfield-cast-helper pkgver=9.9.9 pkgrel=1 arch=(x86_64)
+source=("grassfield-cast-helper-$c0.tar.gz::https://github.com/Conava/cast-helper/archive/$c0.tar.gz")
+sha256sums=('$(printf '%064d' 0)')
+EOF
+mkcast() { # dir version [pkgname]: a grassfield-cast-helper of an earlier PKGBUILD than the one above
+  local d; d=$(mktemp -d); chmod 755 "$d"
+  mkdir -p "$d/usr/bin" && echo "$2" >"$d/usr/bin/cast-helper" && chmod 755 "$d/usr/bin/cast-helper" && : >"$d/.BUILDINFO" && : >"$d/.MTREE"
+  printf 'pkgname = %s\npkgver = %s\npkgdesc = test\nbuilddate = 1\npackager = test\nsize = 4\narch = x86_64\nlicense = MIT\nprovides = cast-helper\n' \
+    "${3:-grassfield-cast-helper}" "$2" >"$d/.PKGINFO"
+  (cd "$d" && bsdtar --uid 0 --gid 0 --uname root --gname root --zstd -cf "$1/grassfield-cast-helper-$2-x86_64.pkg.tar.zst" .PKGINFO .BUILDINFO .MTREE usr)
+}
+mkrel() { # version: a release build of it without the optional package, in /w/opt
+  local d=/w/opt/releases/stable/$1; mkdir -p "$d"
+  mkpkg "$d" grassfield-desktop "$1" && cp /w/published/grassfield-keyring-* "$d/" && : >"$d/grassfield.db" && : >"$d/grassfield.files"
+  python3 -I /p/scripts/notes.py --channel stable --version "$1" --date 2026-10-27 --en "$g/packaging/release-notes/1.0.1.en.txt" >"$d/grassfield-notes.json"
+}
+prep() { /w/p/scripts/sign-release.sh prepare --release "/w/opt/releases/stable/$1" --keyring /w/kr-k2 --published "$2" >/tmp/prep.log 2>&1; }
+finish() { # version: signed, checked as a client would, published
+  /w/p/scripts/sign-release.sh sign --release "/w/opt/releases/stable/$1" --gnupghome /root/keys/k2 --key "$K2" >/tmp/sign.log 2>&1 &&
+    /w/p/scripts/check-tree.sh --tree /w/opt --trusted --keyring-src /w/kr-k2 >/tmp/check.log 2>&1 &&
+    python3 -I /w/p/tools/publish.py --store /w/opt-store --channel stable --releases /w/opt/releases/stable --keyring-dir /w/kr-k2 >/tmp/pub.log 2>&1
+}
+holds() { # the optional package's version in the published channel's database, or nothing
+  bsdtar -xOf "/w/opt-store/stable/x86_64/snap/$(python3 -I /p/scripts/snapshot.py current /w/opt-store/stable/x86_64)/grassfield.db" 2>/dev/null |
+    awk '/^%NAME%$/ { getline n } /^%VERSION%$/ { getline; if (n == "grassfield-cast-helper") print }'
+}
+mkrel 1.0.1-3 && mkdir -p /w/pub-opt && cp /w/published/* /w/pub-opt/ && mkcast /w/pub-opt 0.4.0-2 && sig k2 /w/pub-opt/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst
+prep 1.0.1-3 /w/pub-opt && finish 1.0.1-3; rc=$?
+expect "a release that has it (0.4.0-2) is published ($(holds))" test "$rc:$(holds)" == 0:0.4.0-2 || cat /tmp/sign.log /tmp/check.log /tmp/pub.log
+mkrel 1.0.2-1 && prep 1.0.2-1 /w/pub-opt && finish 1.0.2-1; rc=$?
+expect "the next release has none: prepare puts the published one in it, the same file and signature; it is published and still offers 0.4.0-2" \
+  bash -c "test $rc:$(holds) == 0:0.4.0-2 && cmp /w/pub-opt/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst /w/opt/releases/stable/1.0.2-1/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst &&
+    cmp /w/pub-opt/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst.sig /w/opt/releases/stable/1.0.2-1/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst.sig" ||
+  cat /tmp/sign.log /tmp/check.log /tmp/pub.log
+# A bump published, then undone in git: the build's own is older (its own published file, never replaced, is there too, as build.yml fetches it).
+mkdir -p /w/pub-back && cp /w/pub-opt/* /w/pub-back/ && mkcast /w/pub-back 0.3.0-1 && sig k2 /w/pub-back/grassfield-cast-helper-0.3.0-1-x86_64.pkg.tar.zst
+mkrel 1.0.2-2 && mkcast /w/opt/releases/stable/1.0.2-2 0.3.0-1 && : >/w/opt/releases/stable/1.0.2-2/grassfield-cast-helper-0.3.0-1-x86_64.pkg.tar.zst.sig
+prep 1.0.2-2 /w/pub-back && finish 1.0.2-2; rc=$?
+expect "a release whose own is older (0.3.0-1): it is taken out with a warning, the channel keeps 0.4.0-2 ($(holds))" \
+  bash -c "test $rc:$(holds) == 0:0.4.0-2 && ! ls /w/opt/releases/stable/1.0.2-2/grassfield-cast-helper-0.3.0-1-* 2>/dev/null &&
+    grep -q '^::warning title=grassfield-cast-helper goes back in this build::' /tmp/prep.log" || cat /tmp/prep.log /tmp/sign.log /tmp/check.log /tmp/pub.log
+# A bump: the build's own is newer and stays. (Only that choice is looked at: this small fake is not what the PKGBUILD above builds.)
+mkrel 1.0.2-3 && mkcast /w/opt/releases/stable/1.0.2-3 9.9.9-1
+prep 1.0.2-3 /w/pub-opt; rc=$?
+expect "a release whose own is newer (9.9.9-1): prepare does not put 0.4.0-2 back" bash -c "! ls /w/opt/releases/stable/1.0.2-3/grassfield-cast-helper-0.4.0-2-* 2>/dev/null &&
+  ls /w/opt/releases/stable/1.0.2-3/grassfield-cast-helper-9.9.9-1-x86_64.pkg.tar.zst >/dev/null && ! grep -q '::warning' /tmp/prep.log"
+rm -r /w/opt/releases/stable/1.0.2-3
+refuse() { # why, the --published folder: prepare refuses, and the reason
+  mkrel 1.0.3-1; prep 1.0.3-1 "$2"; rc=$?
+  expect "prepare refuses $1 -> exit 1 ($(tail -n 1 /tmp/prep.log))" test "$rc" == 1; rm -r /w/opt/releases/stable/1.0.3-1
+}
+for w in unsigned k1 other setuid; do mkdir -p "/w/pub-$w" && cp /w/published/* "/w/pub-$w/"; done
+mkcast /w/pub-unsigned 0.4.0-2 && refuse "one without its signature" /w/pub-unsigned
+mkcast /w/pub-k1 0.4.0-2 && sig k1 /w/pub-k1/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst && refuse "one signed by a key keyring/ does not trust" /w/pub-k1
+mkcast /w/pub-other 0.4.0-2 grassfield-desktop && sig k2 /w/pub-other/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst && refuse "another signed package under its name" /w/pub-other
+mkcast /w/pub-setuid 0.4.0-2 && (cd /w/pub-setuid && mkdir x && bsdtar -xpf grassfield-cast-helper-*.zst -C x && chmod 4755 x/usr/bin/cast-helper &&
+  bsdtar --zstd -cf grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst -C x .PKGINFO .BUILDINFO .MTREE usr && rm -r x)
+sig k2 /w/pub-setuid/grassfield-cast-helper-0.4.0-2-x86_64.pkg.tar.zst && refuse "a signed one with a setuid binary" /w/pub-setuid
+sed -i 's/^optional_apps=(.*)$/optional_apps=()/' /w/p/scripts/app-lib.sh
+mkrel 1.0.4-1 && prep 1.0.4-1 /w/pub-opt && finish 1.0.4-1; rc=$?
+expect "its name out of the list: the next release is published without it" test "$rc:$(holds)" == 0: || cat /tmp/sign.log /tmp/check.log /tmp/pub.log
+
 echo "== check-tree.sh --trusted refuses a key its grassfield-keyring does not trust"
 trusted_case() { # trusted-list revoked-list [no-depends] -> check-tree --trusted's exit code on a release build signed by K2
   local t=/w/t-$RANDOM k=/w/kr-$RANDOM

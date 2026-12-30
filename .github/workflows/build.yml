@@ -143,6 +143,26 @@ jobs:
               /packages/scripts/app-repack.sh --app "$app" --in "/in/$f" --out /out
           done
           cp apps/repacked/grassfield-sanaga/*.pkg.tar.zst apps/repacked/grassfield-notes/*.pkg.tar.zst apps/all/
+      # The optional packages (scripts/app-lib.sh: grassfield-cast-helper, ADR-0118) go through the same two containers, with the same
+      # checks. Their sources are other people's: whatever happens to one (gone, changed, slow, no longer building) must not hold a
+      # release back, so this step does not fail and each container has its time. A package reaches apps/all only when every
+      # command before it succeeded; otherwise it is left out, said in the run and its summary, and the release job keeps in the
+      # channel the one that is published there.
+      - name: Build and repack the optional packages the same way (one that fails is left out with a warning, the release goes on)
+        run: |
+          set -uo pipefail
+          source packages/scripts/app-lib.sh
+          for app in "${optional_apps[@]}"; do
+            mkdir -p "apps/$app" "apps/repacked/$app"
+            docker run --rm -v "$PWD/packages:/packages:ro" -v "$PWD/apps/$app:/out" "$IMAGE" \
+              timeout -k 30 20m /packages/scripts/build-app.sh --app "$app" --out /out &&
+              f=$(ls "apps/$app") && [ -n "$f" ] && [ "$(wc -l <<<"$f")" = 1 ] &&
+              docker run --rm --network none -v "$PWD/packages:/packages:ro" -v "$PWD/apps/$app:/in:ro" -v "$PWD/apps/repacked/$app:/out" "$IMAGE" \
+                timeout -k 30 5m /packages/scripts/app-repack.sh --app "$app" --in "/in/$f" --out /out &&
+              mv "apps/repacked/$app/$f" apps/all/ && continue
+            echo "::warning title=$app is not in this build::Its fetch, its build or its check failed (this step's log). The release goes on without a new one; what the channel has of it stays."
+            printf '## %s is not in this build\n\nIts fetch, its build or its check failed (the log of its step). The release goes on without a new one; what the channel has of it stays.\n\n' "$app" >>"$GITHUB_STEP_SUMMARY"
+          done
       - name: Build in a throwaway Arch container with Omarchy stable's package set, signed by a throwaway key
         env:
           REF: ${{ inputs.ref }}
@@ -331,6 +351,9 @@ jobs:
               aws --endpoint-url "$ENDPOINT" s3 cp "s3://$BUCKET/$CHANNEL/x86_64/$b.sig" published/
             fi
           done
+          # The optional packages as the channel has them now: prepare puts one in this release when the build has none (a
+          # database without it would take it from everyone) or an older one (publish.py would refuse the whole release).
+          packages/scripts/published-optional.sh "$CHANNEL" "$rel" published | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Prepared without the key (the published packages, keyring/ compared, repo-add)
         if: env.REL != ''
         run: |

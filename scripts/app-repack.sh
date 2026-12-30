@@ -43,7 +43,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 app="" in="" out="" stage=root work="" name_in=""
-usage() { echo "usage: app-repack.sh --app grassfield-sanaga|grassfield-notes --in PACKAGE --out DIR" >&2; exit 2; }
+usage() { echo "usage: app-repack.sh --app grassfield-sanaga|grassfield-notes|grassfield-cast-helper --in PACKAGE --out DIR" >&2; exit 2; }
 die() { echo "app-repack.sh: ${name_in:-${in##*/}}: $*" >&2; exit 1; }
 while (($#)); do
   [[ $# -ge 2 ]] || usage
@@ -165,7 +165,7 @@ while IFS= read -r -d '' p; do
   [[ -d ./$p ]] && p+=/
   app_path_ok "$app" "$p" || die "a path that is not this app's, or with a character outside [A-Za-z0-9._@+-]: $p"
 done <"$work/paths0"
-[[ -f .PKGINFO && -f .BUILDINFO && -f usr/bin/$bin && -f usr/share/applications/$bin.desktop ]] || die "no .PKGINFO, .BUILDINFO, binary or .desktop file"
+[[ -f .PKGINFO && -f .BUILDINFO && -f usr/bin/$bin && ( -z $desktop || -f usr/share/applications/$desktop ) ]] || die "no .PKGINFO, .BUILDINFO, binary or .desktop file"
 
 # 4a. The text files of the original are only compared, never carried over.
 clean_text() { # file: UTF-8, and no control byte but the newline

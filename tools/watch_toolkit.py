@@ -21,6 +21,13 @@ in the Arch image). It reads, over https and never writing anywhere but its --ou
                     hyprcursor and hyprlang versions without their patch number). A version string that moved with the same
                     stamp (a pkgrel bump) needs no rebuild; a stamp that moved with the Hyprland version string unchanged
                     cannot happen (the stamp is inside that package).
+  3. grassfield-cast-helper, the channel's optional program (README.md, "The optional program"):
+       its version   compared with the one of its PKGBUILD here: a release build that could not make it goes on without it, so
+                     another version, or none beside a grassfield-desktop that offers it, is for a person to see;
+       its Go        Go's own library is inside the binary, so a security fix of Go reaches people only with a new pkgrel. The
+                     version is the one Go writes in its binaries (what `go version` prints), compared with the `go` of
+                     Omarchy's stable [extra].
+     It is optional here too: whatever is wrong with it is a note, and the comparison of the desktop goes on.
 
   watch_toolkit.py [--channels beta stable] [--out result.json]    exit 0 compared (a rebuild may be due), 1 a source could not
                                                                    be read or checked (fail loudly), 2 usage
@@ -28,15 +35,16 @@ in the Arch image). It reads, over https and never writing anywhere but its --ou
 The result (--out, and a summary on stdout) lists `rebuild`: a rebuild with pkgrel + 1 of the published ref, due because
 Omarchy's STABLE channel differs from the build (build.yml builds against stable's mirrors: build/pacman.conf); and `issue`: what
 a person must decide, because only Omarchy's rc channel differs (build.yml has no rc variant: a build ahead of stable needs
-the owner's choice), or the published record cannot be compared (no ABI stamp). The workflow starts the builds and opens the
+the owner's choice), or the published record cannot be compared (no ABI stamp); and `program`: the same for that program. The workflow starts the builds and opens the
 issue; this program starts nothing. Everything it reads is data: a database it cannot parse, a hash that does not match or a
-missing member is an error, never a guess. It checks no signature: a record that lied could only start a needless rebuild
+missing member is an error (for the optional program a note), never a guess. It checks no signature: a record that lied could only start a needless rebuild
 of the published tag (its release waits for the owner's approval on stable, not on beta) or miss one (the next day's run reads it again).
 """
 import argparse
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -54,6 +62,10 @@ OMARCHY_CHANNELS = ("stable", "rc")
 RECORD = "usr/share/grassfield/BUILD-DEPS"
 ABI_FILE = "usr/lib/grassfield/grassfield-compositor.abi"
 VERSION_H = "usr/include/hyprland/src/version.h"
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+PROGRAM, PROGRAM_FILE = "grassfield-cast-helper", "usr/bin/cast-helper"
+# The header Go puts in a binary: 14 bytes of magic, 18 of flags and padding, then its version with its length before it.
+GO_RE = re.compile(rb"\xff Go buildinf:[\s\S]{19}go([0-9]+(?:\.[0-9]+)+)")
 LIMIT_DB = 64 << 20
 LIMIT_PKG = 400 << 20
 LIMIT_UNPACKED = 1 << 30   # what zstd may write for one file (a package of 400 MiB never unpacks to more than this)
@@ -155,6 +167,12 @@ def tar_of(data):
 
 
 def member(data, path):
+    """The start (1 MiB) of a text file of a package; None when the package lacks it."""
+    raw = member_bytes(data, path, 1 << 20)
+    return None if raw is None else raw.decode("utf-8", "replace")
+
+
+def member_bytes(data, path, limit):
     """A regular file of a package, by its path ('./' stripped); None when the package lacks it."""
     with tar_of(data) as archive:
         for entry in archive:
@@ -162,7 +180,7 @@ def member(data, path):
                 if not entry.isreg():
                     raise WatchError(f"{path} is not a regular file")
                 handle = archive.extractfile(entry)
-                return handle.read(1 << 20).decode("utf-8", "replace") if handle else None
+                return handle.read(limit) if handle else None
     return None
 
 
@@ -269,6 +287,55 @@ def tag_of(version):
 
 # --- the sources -------------------------------------------------------------------------------------------------------
 
+def pinned(root=ROOT):
+    """The pkgver-pkgrel of PROGRAM's PKGBUILD in this repository; None when it was taken out (scripts/app-lib.sh, optional_apps)."""
+    try:
+        with open(os.path.join(root, "scripts", "app-lib.sh"), encoding="utf-8") as handle:
+            names = re.search(r"(?m)^optional_apps=\(([^)]*)\)", handle.read())
+        if not names or PROGRAM not in names.group(1).split():
+            return None
+        with open(os.path.join(root, PROGRAM, "PKGBUILD"), encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        return None
+    fields = [re.search(rf"(?m)^{key}=([0-9A-Za-z._+]+)$", text) for key in ("pkgver", "pkgrel")]
+    return "-".join(f.group(1) for f in fields) if all(fields) else None
+
+
+def package_file(http, url, channel, name, fields):
+    """A package file of the published channel, checked against its database's SHA-256."""
+    filename = fields["FILENAME"][0]
+    if not re.fullmatch(r"[A-Za-z0-9._+-]+\.pkg\.tar\.zst", filename):
+        raise WatchError(f"{channel}: {name}: unexpected file name '{filename}'")
+    blob = http.get(f"{url}/{filename}", LIMIT_PKG)
+    if blob is None:
+        raise WatchError(f"{channel}: {filename} is listed and not served")
+    if hashlib.sha256(blob).hexdigest() != (fields.get("SHA256SUM") or [""])[0]:
+        raise WatchError(f"{channel}: {filename} does not match the database's SHA-256")
+    return blob
+
+
+def published_program(http, url, channel, db):
+    """What a channel has of PROGRAM: `version` (None: nothing), `offered` (this grassfield-desktop names it, in its optdepends),
+    `go` (None: not known; "": its binary does not say) and `problem`. Never an error: it is optional, and a rebuild of the
+    desktop that is due must start whatever is wrong with it."""
+    offered = any(o.split(":")[0].strip() == PROGRAM for o in db["grassfield-desktop"].get("OPTDEPENDS", []))
+    found = {"version": None, "offered": offered, "go": None, "problem": None}
+    if PROGRAM not in db:
+        return found
+    try:
+        found["version"] = package_version(db, PROGRAM, channel)
+        binary = member_bytes(package_file(http, url, channel, PROGRAM, db[PROGRAM]), PROGRAM_FILE, LIMIT_DB)
+        if binary is None:
+            raise WatchError(f"{channel}: {PROGRAM} has no {PROGRAM_FILE}")
+        go = GO_RE.search(binary)
+        found["go"] = go.group(1).decode() if go else ""
+    except (WatchError, tarfile.TarError, OSError, EOFError) as error:
+        # It goes to the run's summary: only plain characters (no markdown, no @mention).
+        found["problem"] = re.sub(r"[^A-Za-z0-9 ._:/+-]", "?", str(error))[:300]
+    return found
+
+
 def published(http, base, channel):
     """The published channel's record, or None when the channel has no published snapshot (a 404 on its database)."""
     url = f"{base}/{channel}/x86_64"
@@ -280,17 +347,7 @@ def published(http, base, channel):
     for name in ("grassfield-desktop", "grassfield-compositor"):
         if name not in db:
             raise WatchError(f"{channel}: grassfield.db does not list {name}")
-        fields = db[name]
-        filename = fields["FILENAME"][0]
-        if not re.fullmatch(r"[A-Za-z0-9._+-]+\.pkg\.tar\.zst", filename):
-            raise WatchError(f"{channel}: {name}: unexpected file name '{filename}'")
-        blob = http.get(f"{url}/{filename}", LIMIT_PKG)
-        if blob is None:
-            raise WatchError(f"{channel}: {filename} is listed and not served")
-        want = (fields.get("SHA256SUM") or [""])[0]
-        if hashlib.sha256(blob).hexdigest() != want:
-            raise WatchError(f"{channel}: {filename} does not match the database's SHA-256")
-        files[name] = blob
+        files[name] = package_file(http, url, channel, name, db[name])
     version = db["grassfield-desktop"]["VERSION"][0]
     # Everything that can reach the summary or an issue is checked against a strict form first (no markdown, no @mention).
     tag_of(version)
@@ -305,7 +362,8 @@ def published(http, base, channel):
         raise WatchError(f"{channel}: the plugin's ABI stamp is not of the plain form")
     ref, pkgrel = tag_of(version)
     record = parse_record(text)
-    return {"version": version, "ref": ref, "pkgrel": pkgrel, "record": record, "bounds": bounds_of(record), "abi": abi}
+    return {"version": version, "ref": ref, "pkgrel": pkgrel, "record": record, "bounds": bounds_of(record), "abi": abi,
+            "program": published_program(http, url, channel, db)}
 
 
 def package_version(db, name, where):
@@ -336,6 +394,9 @@ def omarchy_versions(http, channel):
         versions[package] = package_version(db, package, where)
         if package == "hyprland":
             versions["_folder"], versions["_fields"] = folder, db[package]
+    # For the optional program only, so never an error: "" when [extra] has none of a plain form.
+    go = re.fullmatch(r"(?:\d+:)?([0-9]+(?:\.[0-9]+)+)-[0-9.]+", repos[-1][2].get("go", {"VERSION": [""]})["VERSION"][0])
+    versions["go"] = go.group(1) if go else ""
     return versions
 
 
@@ -369,9 +430,32 @@ def differences(built, candidate):
     return reasons
 
 
-def watch(http, base, channels):
-    """The comparison: each published channel's record against both Omarchy channels."""
-    result = {"published": {}, "omarchy": {}, "rebuild": [], "issue": None, "notes": []}
+def program_issue(channels, go, pin):
+    """The issue about PROGRAM, or None. go: Omarchy stable's (""  not known); pin: this repository's version (None: taken out)."""
+    lines = []
+    for channel, built in channels.items():
+        mine = built["program"]
+        if pin and mine["version"] is None and mine["offered"]:
+            lines.append(f"- {channel}: its grassfield-desktop {built['version']} offers it and the channel does not have it; the PKGBUILD says {pin}")
+        elif pin and mine["version"] not in (None, pin):
+            lines.append(f"- {channel}: {mine['version']} is published; the PKGBUILD says {pin}")
+        if go and mine["go"] not in (None, go):
+            lines.append(f"- {channel}: built with Go {mine['go'] or 'of a version its binary does not say'}; Omarchy stable has Go {go}")
+    if not lines:
+        return None
+    return {"title": f"Toolkit watch: {PROGRAM} needs a look", "body": "\n".join(
+        [f"What is published of {PROGRAM} is not what this repository or Omarchy's Go says now.", ""] + lines +
+        ["", "Another version, or none: normal between a change of its PKGBUILD and the channel's next release. If a release was built "
+             "since, that build left the package out (its run has a warning that says why), or the PKGBUILD went back and the channel "
+             "kept its newer package.",
+         f"Another Go: Go's own library is inside the binary. If Go fixed a security problem since, raise `pkgrel` in {PROGRAM}/PKGBUILD: "
+         "the next release build ships it.",
+         "", "Leave this issue open until it is settled: the daily watch opens no second one."])}
+
+
+def watch(http, base, channels, pin=None):
+    """The comparison: each published channel's record against both Omarchy channels, and its PROGRAM against pin."""
+    result = {"published": {}, "omarchy": {}, "rebuild": [], "issue": None, "program": None, "notes": []}
     for channel in channels:
         record = published(http, base, channel)
         if record is None:
@@ -413,6 +497,9 @@ def watch(http, base, channels):
         # What rc differs on and stable does not (stable's differences are the rebuild above) waits for a person.
         ahead += [f"{channel} {built['version']}: Omarchy rc: {r}" for r in by_channel["rc"] if r not in by_channel["stable"]]
     result["rebuild"] = list(due.values())
+    result["notes"] += [f"{PROGRAM} could not be read, the rest is compared: {built['program']['problem']}"
+                        for built in result["published"].values() if built["program"]["problem"]]
+    result["program"] = program_issue(result["published"], sources["stable"]["go"], pin)
     if ahead or unknown:
         lines = ["The daily toolkit watch found something a person must decide.", ""]
         if ahead:
@@ -436,9 +523,8 @@ def summary(result):
                      f"(ABI {found['abi']}, from {found['abi_from']})")
     lines += [f"note: {n}" for n in result["notes"]]
     lines += [f"REBUILD due: {r['ref']} pkgrel {r['pkgrel']} for {', '.join(r['channels'])}: {'; '.join(r['reasons'])}" for r in result["rebuild"]]
-    if result["issue"]:
-        lines.append("ISSUE: " + result["issue"]["title"])
-    if not result["rebuild"] and not result["issue"]:
+    lines += ["ISSUE: " + result[k]["title"] for k in ("issue", "program") if result[k]]
+    if not result["rebuild"] and not result["issue"] and not result["program"]:
         lines.append("nothing to do: the published Grassfield matches Omarchy's stable and rc")
     return "\n".join(lines)
 
@@ -452,7 +538,7 @@ def main(argv=None):
     try:
         base = args.packages.rstrip("/")
         hosts = {urllib.parse.urlsplit(u).hostname for u in (base, OMARCHY, MIRROR.format(channel="stable"), MIRROR.format(channel="rc"))}
-        result = watch(Http(hosts=hosts), base, args.channels)
+        result = watch(Http(hosts=hosts), base, args.channels, pinned())
     except WatchError as error:
         print(f"watch_toolkit: {error}", file=sys.stderr)
         return 1

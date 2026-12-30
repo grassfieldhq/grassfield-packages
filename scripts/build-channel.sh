@@ -14,8 +14,9 @@
 #                  runs no build (sign-release.sh). This script refuses to start while GRASSFIELD_SIGNING_KEY or
 #                  GRASSFIELD_SIGNING_PASSPHRASE is set.
 #   --keyring DIR  grassfield-keyring's sources (default: keyring/ here, keyless until O11; the tests pass their own)
-#   --apps DIR     the packages scripts/build-app.sh built, one container per app (grassfield-sanaga, grassfield-notes): taken
-#                  only after scripts/app-check.sh, never built or run here. Not needed for an app already in --tree.
+#   --apps DIR     the packages scripts/build-app.sh built, one container per app (grassfield-sanaga, grassfield-notes,
+#                  grassfield-cast-helper): taken only after scripts/app-check.sh, never built or run here. Not needed for an
+#                  app already in --tree.
 #   --no-apps      tests of older refs (tests/e2e.sh) only: no bundled app in the release build
 #   --pkgrel N     GRASSFIELD_PKGREL: a rebuild of the same VERSION (O7), whose notes say "Rebuilt for Hyprland X.Y.Z"
 #
@@ -27,6 +28,8 @@
 # commit each, ADR-0055 in grassfield), which it depends on too. The apps are never built or run in this container:
 # scripts/build-app.sh built each in a container of its own and scripts/app-repack.sh rebuilt each package canonically in
 # another, with no network; only that repacked package comes in (--apps), and app-check.sh looks at it once more.
+# grassfield-cast-helper (ADR-0118 in grassfield) comes the same way and is signed and shipped with them, but it is optional:
+# nothing of the desktop depends on it, whatever the ref, so it is never installed here, and a release build goes on without it.
 #
 # The tree:
 #   releases/<channel>/<packages version>/   the release build, what the channel's one serialized publisher reads
@@ -48,7 +51,7 @@
 # The release notes come from the ref's packaging/release-notes/<VERSION>.{en,fr}.txt (O9; en required), followed by the
 # channel's earlier releases from the ref's own tags (notes.py --history). grassfield-keyring is built once per version:
 # every release's database names it and a package file name never changes content, so one already in the tree is used
-# again with its signature (the published one, once publishing is enabled). The two bundled apps follow the same rule: one
+# again with its signature (the published one, once publishing is enabled). The bundled apps follow the same rule: one
 # already in the tree is used again if it is signed by this key and scripts/app-check.sh finds it built from the very
 # PKGBUILD in git (a changed PKGBUILD is a new pkgrel, never new bytes under an old name); otherwise the one
 # from --apps is taken, after the same check, and signed. Every release build holds them (build-<id>.txt: apps).
@@ -211,9 +214,15 @@ fi
 # is installed with --noscriptlet after that check. One already in the tree is reused like the keyring (same name, signed by
 # this key, the same check); a changed PKGBUILD is a new pkgrel.
 apps=(grassfield-sanaga grassfield-notes)
+# The optional ones (optional_apps, scripts/app-lib.sh) are shipped beside them, after the same checks and signed the same way, and never
+# installed here: grassfield-desktop does not depend on them, so its build has no use for them, nor for what they depend on.
+# One that build.yml could not build is not there: this release build goes on without it. One that is there and does not
+# pass a check stops the build like an app: that is never upstream's doing.
+# shellcheck source=app-lib.sh
+source "$here/scripts/app-lib.sh"
 shipped=("$keyring_pkg")
 app_versions=()
-ingest_app() { # package folder name -> its package in /build/apps/<name>/, signed, appended to shipped
+ingest_app() { # package folder name [no-install] -> its package in /build/apps/<name>/, signed, appended to shipped
   local name=$1 work=/build/apps/$1 av pkg how signer
   mkdir -p "$work"
   how=$("$here/scripts/app-ingest.sh" "$name" "${apps_dir:-/nonexistent}" "$tree" "$work" 2>>"$log") || { tail -n 5 "$log"; die "$name (see $log)"; }
@@ -233,7 +242,9 @@ ingest_app() { # package folder name -> its package in /build/apps/<name>/, sign
   fi
   # Installed for grassfield-desktop's makepkg -s, from a copy without its .sig (pacman checks a signature found beside a
   # file, and this machine does not trust the key), with --noscriptlet: no scriptlet of the package runs here (stock libalpm hooks over its icons and .desktop file still do: README).
-  cp "$pkg" /build/unsigned/ && pacman -U --noscriptlet --noconfirm "/build/unsigned/${pkg##*/}" >>"$log" 2>&1 || die "install of $name (see $log)"
+  if [[ ${2:-} != no-install ]]; then
+    cp "$pkg" /build/unsigned/ && pacman -U --noscriptlet --noconfirm "/build/unsigned/${pkg##*/}" >>"$log" 2>&1 || die "install of $name (see $log)"
+  fi
   shipped+=("$pkg")
   app_versions+=("$name-$av")
 }
@@ -242,8 +253,16 @@ find /build/apps -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 if [[ -n $no_apps ]]; then
   echo "bundled apps: none (--no-apps: tests of older refs only)"
 else
-  step "bundled apps (${apps[*]})"
+  step "bundled apps (${apps[*]}; optional: ${optional_apps[*]})"
   for a in "${apps[@]}"; do ingest_app "$a"; done
+  for a in "${optional_apps[@]}"; do
+    f=$a-$(bash -c 'source "$1/PKGBUILD" >/dev/null 2>&1; printf %s-%s "$pkgver" "$pkgrel"' _ "$here/$a")-x86_64.pkg.tar.zst
+    if [[ -n $(find "$tree" "${apps_dir:-$tree}" -type f -name "$f" -print -quit) ]]; then
+      ingest_app "$a" no-install
+    else
+      echo "WARNING: $a: $f was not built: this release build is without it"
+    fi
+  done
 fi
 
 step "makepkg (grassfield's packaging/arch/PKGBUILD)"
