@@ -16,8 +16,11 @@
 #      job and the publication wait for the owner's approval on stable, and go to beta without one), unless a build of that
 #      ref and pkgrel was started already (its run title);
 #   4. when only RC differs (build.yml builds against stable's mirrors and has no rc variant), or the published plugin has no
-#      stamp: opens one issue, "Toolkit watch: a decision is needed", unless one is open;
-#   5. fails loudly (the run goes red, GitHub mails the owner) when a mirror or the channel cannot be read or does not check out.
+#      stamp: opens one issue, "Toolkit watch: a decision is needed", unless one is open; and one of its own, the same way, when
+#      what is published of grassfield-cast-helper is not its PKGBUILD's version, or was built with another Go than stable's (Go's
+#      library is in the binary: README.md, "The optional program");
+#   5. fails loudly (the run goes red, GitHub mails the owner) when a mirror or the channel cannot be read or does not check out
+#      (a problem of grassfield-cast-helper alone, which is optional, is a note in the summary).
 # No secret is used: the token below is the job's own, read-only except for starting a workflow and opening an issue. The
 # job runs on a schedule and by hand only, never on a pull request, and never caches (tests/test_workflows.py).
 # GitHub may start scheduled runs late, and stops them after 60 days without activity in the repository (a push or a manual run
@@ -72,11 +75,11 @@ jobs:
               gh workflow run build.yml --ref main -f ref="$ref" -f pkgrel="$pkgrel"
             fi
           done < <(jq -r '.rebuild[] | [.ref, (.pkgrel | tostring)] | @tsv' watch.json)
-          if [ "$(jq -r '.issue != null' watch.json)" = true ]; then
-            title=$(jq -r '.issue.title' watch.json)
-            if gh issue list --state open --limit 100 --json title -q '.[].title' | grep -qxF "$title"; then
+          while IFS= read -r issue; do
+            title=$(jq -r '.title' <<<"$issue")
+            if gh issue list --state open --limit 100 --json title -q '.[].title' </dev/null | grep -qxF "$title"; then
               echo "an issue titled '$title' is open already"
             else
-              jq -r '.issue.body' watch.json | gh issue create --title "$title" --body-file -
+              jq -r '.body' <<<"$issue" | gh issue create --title "$title" --body-file -
             fi
-          fi
+          done < <(jq -c '.issue, .program | select(. != null)' watch.json)

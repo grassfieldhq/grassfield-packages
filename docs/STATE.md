@@ -1,5 +1,5 @@
 # Grassfield packages — Current State
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 ## Done
 - Repository created (private) with README, LICENSE (MIT), CLAUDE.md and this file.
@@ -521,6 +521,54 @@ Last updated: 2026-12-28
   - `Ran 218 tests … OK (skipped=2)`, exit 0. `build-app.sh`, `app-repack.sh`, `app-check.sh` on both: exit 0, which is the full `makepkg` that PR #30
     could not run; `THIRD-PARTY-NOTICES.txt` is in both packages, the vendored zbus included.
   - README and `docs/first-run.md` say that the tag poll is on, as it is since 2026-11-05.
+- 2026-12-30, branch `cast-pkg-local`: `grassfield-cast-helper` 0.5.0-1, the program Wireless Display runs for a Google Cast television (grassfield
+  ADR-0118; README.md, "The optional program"). Somebody else's (Conava/cast-helper, MIT, Go), pinned to the commit of its release v0.5.0
+  (f1a50cd). It goes the way of the two apps (pin, container of its own, repack, checks, signature); the desktop does not depend on
+  it and its build never installs it. The evidence below is of the first version (61c4cf6), before its security review: the next entry corrects it.
+  - `scripts/app-lib.sh` now says where each package's source comes from and whether it has a `.desktop` file; `pin-check.sh` and `bump-app.sh` read it there.
+  - Evidence, in throwaway containers of the pinned image: `build-app.sh`: exit 0 (its `bump-app.sh --verify` "is the pin it says", the archive's checksum "Passed",
+    "all modules verified", 1 min 19 s); `app-repack.sh` with no network, `app-check.sh`, `app-reverify.sh`: exit 0. In the package: `usr/bin/cast-helper` (0755) and six licence files.
+  - That very package, changed: an extra unit, a setuid binary, an install script, one more `provides`: refused by `app-check.sh`, `app-repack.sh` and
+    `app-reverify.sh`. Another checksum in the PKGBUILD: `--verify` exit 1, and makepkg alone "did not pass the validity check". One byte of the binary changed: only
+    `app-reverify.sh` refuses it (as for the apps, no check proves what a build container made).
+  - `sign-release.sh`, `check-tree.sh --trusted` and `tools/publish.py` with a small fake desktop, a throwaway key: exit 0. On that channel
+    grassfield's own `shell/services/wireless-parts.sh` answers `cast-helper offered`; `pacman -Spdd … cast-helper` gives `grassfield-cast-helper`; Omarchy v4.6.3's
+    `omarchy-pkg-add cast-helper` installs it, exit 0; the program answers protocol 9, version 0.5.0. Without the package: "target not found".
+  - The lines of `build-channel.sh` that take the packages, cut from the script and run on it: signed, shipped, not installed; reused from the tree the second time.
+  - `tests/run-in-container.sh`: `Ran 234 tests … OK (skipped=2)`, exit 0. `tests/release-build.sh`: 36 checks, 0 failures.
+  - Not run: a whole `build-channel.sh` of a grassfield tag, the whole `tests/smoke.sh` (its new lines were, on the channel above), `tests/e2e.sh`, the workflows, a television.
+  - Nothing published. After the merge the next grassfield tag or rebuild takes it to beta, with no approval.
+- 2026-12-30, same branch: the corrections of its security review. It had found no way to the key, the desktop's build, the other packages or the snapshot.
+  - **It no longer holds a release back.** `build.yml` builds the packages of `optional_apps` (now in `scripts/app-lib.sh`) in a step of their own: one that fails is
+    left out, with a warning and a line in the run's summary. The release job then keeps the channel's current one (`published-optional.sh`, `sign-release.sh prepare`), because the
+    database of a release without it would take it from everyone. Its signature must be by a key `keyring/` trusts, then `app-check.sh --published`. The two apps stop the build, as before.
+  - **Taking it out** is one edit, its name out of `optional_apps`. "A release without it passes" was false in the first version: `tests/smoke.sh` and three unit tests required it. They now follow the tree.
+  - `bump-app.sh --verify` compares the checksum before anything reads the archive. The names asked are `grassfield-cast-helper` everywhere (`provides` and `conflicts` stay). README: picture and
+    sound, what `install-missing` runs, the search over HTTP, youtube.com. One point differs from the review: that search does run while Grassfield shows a list of televisions (it is part of `discover`).
+  - **Go**: 0.5.0-1 is built with Go 1.27.4, the one of Omarchy's stable mirror on 2026-12-30. 1.27.5 (2026-12-08) has, says the review, security fixes in encoding/json and net/http: `pkgrel`
+    goes up once the mirror has it. The daily toolkit watch now opens an issue of its own when the published binary and the mirror have two Go versions.
+  - Evidence, in throwaway containers of the pinned image:
+    - `build.yml`'s step, cut from the file and run with `bash -e`: the real package built and repacked, exit 0 (194 s), checksum of the archive 57c07ead…; with no network: `::warning title=grassfield-cast-helper
+      is not in this build`, the summary's section, nothing in `apps/all`, exit 0 (10 s).
+    - `tests/smoke.sh`'s lines, cut from the file, with that package on a small signed channel, a repository with its own `cast-helper` placed before it: 4 PASS, "says its version (0.5.0)"; on a channel
+      without it: "NOTE: this build has no grassfield-cast-helper", no FAIL. The Go read by `watch_toolkit.py` in that package: 1.27.4.
+    - `tests/release-build.sh`: "43 checks, 0 failure(s)", exit 0. New: a release without the package keeps the published 0.4.0-2, same file and signature, through `sign`, `check-tree.sh --trusted` and `publish.py`;
+      unsigned, signed by an untrusted key, another signed package under its name, a setuid binary: refused; its name out of the list: published without it.
+    - `tests/run-in-container.sh`: `Ran 248 tests … OK (skipped=3)`, exit 0. The way out, on two copies: the list emptied, `Ran 248 tests … OK (skipped=3)`, exit 0; the folder deleted too, `OK (skipped=16)`, exit 0.
+  - Not run: a whole `build-channel.sh` of a grassfield tag, the whole `tests/smoke.sh`, `tests/e2e.sh`, the workflows on GitHub, the real bucket (a fake `aws` instead), a television. Skipped here: the test
+    of the watch's issues in that container (no `jq`; run on the host, OK).
+  - Known limit: if another release publishes a newer one between a release's preparation and its publication, `publish.py` refuses the older database (never back). A stored release build is never
+    replaced: it takes a rebuild with a higher pkgrel, or a newer tag. The catalog waits meanwhile, as that refusal comes before it in the same run.
+- 2026-12-30, same branch: the second security reading ("fit to merge") and its five corrections.
+  - A bump already published is never reverted: when the build's own package is older than the channel's, `sign-release.sh prepare` takes it out with a warning and keeps the channel's, signature checked, as
+    for a missing one. Before, `publish.py` would have refused the whole release, and the catalog with it.
+  - The daily watch: whatever is wrong with the published `grassfield-cast-helper` (not served, another checksum, unreadable) is a note, and a rebuild of the desktop that is due still starts. Its issue, now titled
+    "Toolkit watch: grassfield-cast-helper needs a look", is opened too when the published version is not the PKGBUILD's, or when the channel lacks the package although its `grassfield-desktop` names it in its optdepends.
+    So it also opens after each bump, until the channel's next release: the issue says so.
+  - Evidence, in throwaway containers of the pinned image: `tests/run-in-container.sh`: `Ran 252 tests … OK (skipped=3)`, exit 0 (the watch's issues need `jq`: run on the host, OK);
+    on a copy with the list emptied and the folder deleted: `Ran 252 tests … OK (skipped=16)`, exit 0. `tests/release-build.sh`:
+    "45 checks, 0 failure(s)", exit 0; new: the build's own 0.3.0-1 beside a published 0.4.0-2 (warning, 0.4.0-2 still offered after `publish.py`), and a newer one, which stays.
+  - Not run: the watch against the real channel, the workflows on GitHub, and what the entry above lists.
 
 ## Tests run
 - O22 follow-up (`docs/evidence/o22-2026-10-27/`, on f678b7d / db904b8, grassfield 448a381 and 4b7aa31): unit tests 53
@@ -584,6 +632,8 @@ Last updated: 2026-12-28
   `tests/test_workflows.py` pins the channels, the environments and the conditions of both jobs.
 
 ## Open questions (owner)
+- **`grassfield-cast-helper` on a shared network** (2026-12-30): the picture and all the computer's sound, calls included, go to the television. README.md and
+  grassfield's specification advise a network the person trusts. The owner has the details of the security reading, and decides whether that is enough for the 1.0.
 - **Beta of a plain tag** (2026-12-28). The decision of 2026-12-27 lets beta publish without an approval, but for a `vX.Y.Z` tag it waits
   for stable's (above). Either publish beta as soon as its own `release` job is done, or keep the wait and say so in grassfield
   ADR-0033. Recommended: keep it; a plain tag is rare, and the owner is there for stable. A "no" to stable does not hold beta
@@ -620,6 +670,7 @@ Last updated: 2026-12-28
 - Done (2026-12-28): `v1.0.0-rc16` is on beta, with Sanaga 0.7.0 and Notes 1.1.0 (build run 52203428795, publish run 52233771052).
 
 ## Next
+- `grassfield-cast-helper`: the merge, **before grassfield's 1.0.0-rc21 is built**: that candidate asks pacman for `grassfield-cast-helper` (ADR-0118), which the channel would not have. Then `pkgrel` 2 once Omarchy's stable mirror has Go 1.27.5; Settings > Displays tried on a machine of the beta channel with a television.
 - The integrator's review of step 3c part 3's half (this branch's PR, Get Flatpak's command pinned), with grassfield's
   3c part 3 PR.
 - Store step 4 (the Updates page), one PR in grassfield, with this repository's half when the catalog's contract changes

@@ -1,5 +1,6 @@
 """The bundled apps (grassfield ADR-0055): grassfield-sanaga/ and grassfield-notes/, their pins, their names against the
-channel's name rules, build-channel.sh building and reusing them, and scripts/app-check.sh, the reuse rule.
+channel's name rules, build-channel.sh building and reusing them, and scripts/app-check.sh, the reuse rule. And the optional
+program that goes the same way, grassfield-cast-helper/ (grassfield ADR-0118).
 
 Static checks over the PKGBUILDs and scripts, plus app-check.sh on small fake packages made with bsdtar. Nothing here
 builds a package, signs anything or needs the network (the real build is CI's build job; scripts/bump-app.sh --verify
@@ -22,8 +23,16 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import publish  # noqa: E402
+try:
+    import yaml
+except ImportError:  # some machines; the container of tests/run-in-container.sh and CI have it
+    yaml = None
 
 APPS = ("grassfield-sanaga", "grassfield-notes")
+CAST = "grassfield-cast-helper"
+# Taking it out is one edit, its name out of optional_apps (scripts/app-lib.sh); its folder may go too. Neither breaks a test here.
+PACKAGES = APPS + ((CAST,) if (ROOT / CAST / "PKGBUILD").is_file() else ())
+BINARY = {"grassfield-sanaga": "sanaga", "grassfield-notes": "grassfield-notes", CAST: "cast-helper"}
 HAVE_BSDTAR = shutil.which("bsdtar") is not None and shutil.which("zstd") is not None
 
 
@@ -60,7 +69,7 @@ class Pins(unittest.TestCase):
                 self.assertNotRegex(source, r"git\+|#tag=|#branch=|#commit=")
 
     def test_the_checksum_is_a_sha256_not_skip(self):
-        for app in APPS:
+        for app in PACKAGES:
             with self.subTest(app):
                 sums = pkgbuild_vars(app, "sha256sums").split()
                 self.assertEqual(len(sums), 1)
@@ -140,7 +149,7 @@ class Contract(unittest.TestCase):
         check = text("scripts/check-tree.sh")
         self.assertIn("grep -v '^grassfield-'", check)
         package = re.search(r"^PACKAGE='(.*)'$", text("scripts/sign-release.sh"), re.M).group(1)
-        for app in APPS:
+        for app in PACKAGES:
             with self.subTest(app):
                 name = var(app, "pkgname")
                 filename = f"{name}-{var(app, 'pkgver')}-{var(app, 'pkgrel')}-x86_64.pkg.tar.zst"
@@ -181,8 +190,8 @@ class PinCheck(unittest.TestCase):
         (self.app / "PKGBUILD").write_text(body + extra)
         return subprocess.run([str(ROOT / "scripts" / "pin-check.sh"), str(self.app)], capture_output=True, text=True)
 
-    def test_both_real_pkgbuilds_are_pinned(self):
-        for app in APPS:
+    def test_the_real_pkgbuilds_are_pinned(self):
+        for app in PACKAGES:
             self.assertEqual(self.run_check(app=app).returncode, 0, app)
 
     def test_every_way_to_bring_other_bytes_or_code_is_refused(self):
@@ -199,7 +208,9 @@ class PinCheck(unittest.TestCase):
             "a second source": ("", "source+=('other.tar.gz::https://example.invalid/o.tar.gz')\n"),
             "another checksum algorithm": ("", f"b2sums=('{'0' * 128}')\n"),
             "a git source in place of the archive": ({'"$pkgname-$_commit.tar.gz::https://github.com/grassfieldhq/$_app/archive/$_commit.tar.gz"': '"git+https://github.com/grassfieldhq/$_app.git#commit=$_commit"'}, ""),
-            "another host": ({'.tar.gz::https://github.com/grassfieldhq/$_app': '.tar.gz::https://github.com/someone/$_app'}, ""),
+            "another owner": ({'.tar.gz::https://github.com/grassfieldhq/$_app': '.tar.gz::https://github.com/someone/$_app'}, ""),
+            "another repository of the same owner": ({'.tar.gz::https://github.com/grassfieldhq/$_app': '.tar.gz::https://github.com/grassfieldhq/sanaga'}, ""),
+            "a package app-lib.sh does not name": ({"pkgname=grassfield-notes": "pkgname=grassfield-other"}, ""),
             "an install script": ("", "install=app.install\n"),
             "replaces": ("", "replaces=(sanaga)\n"),
         }
@@ -208,22 +219,45 @@ class PinCheck(unittest.TestCase):
                 r = self.run_check(extra, sub=sub if sub else None)
                 self.assertEqual(r.returncode, 1, r.stderr)
 
+    @unittest.skipUnless(CAST in PACKAGES, "the optional program was taken out")
+    def test_the_optional_program_has_one_upstream_and_one_commit_too(self):
+        """grassfield-cast-helper is somebody else's: only their repository, only the pinned commit, never a tag's archive."""
+        source = '"$pkgname-$_commit.tar.gz::$url/archive/$_commit.tar.gz"'
+        pin = var(CAST, "_commit")
+        cases = {
+            "a tag's archive": ({source: '"$pkgname-$_commit.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"'}, ""),
+            "the release's prebuilt binary": ({source: '"$url/releases/download/v$pkgver/cast-helper-x86_64"'}, ""),
+            "another owner": ({'url="https://github.com/Conava/cast-helper"': 'url="https://github.com/someone/cast-helper"'}, ""),
+            "another repository of that owner": ({'url="https://github.com/Conava/cast-helper"': 'url="https://github.com/Conava/dux-player"'}, ""),
+            "ours": ({'url="https://github.com/Conava/cast-helper"': 'url="https://github.com/grassfieldhq/cast-helper"'}, ""),
+            "a short commit": ({f"_commit={pin}": f"_commit={pin[:7]}"}, ""),
+            "SKIP": ({"sha256sums=('": "sha256sums=('SKIP' '"}, ""),
+            "a second source": ("", "source+=('modules.zip::https://proxy.golang.org/x.zip')\n"),
+            "an install script": ("", "install=cast.install\n"),
+            "replaces": ("", "replaces=(cast-helper)\n"),
+        }
+        for why, (sub, extra) in cases.items():
+            with self.subTest(why):
+                r = self.run_check(extra, app=CAST, sub=sub or None)
+                self.assertEqual(r.returncode, 1, r.stderr)
+
     def test_a_per_architecture_array_is_refused_for_sanaga_too(self):
         self.assertEqual(self.run_check("source_aarch64=('x')\n", app="grassfield-sanaga").returncode, 1)
 
 
 def fake_package(out, app, pkgbuild=None, extra_paths=(), extra_info="", pkgbuild_sum=None, drop=(), symlink=None,
-                 modes=None, pax=None, owners=None):
+                 modes=None, pax=None, owners=None, ver=None):
     """A package as makepkg would write it for an app folder of this repository, from its real PKGBUILD's values, with the
     changes a test asks for: modes {path: mode}, pax {path: {header: value}} (extended attributes, ACLs), owners
-    {path: (uid, gid, uname, gname)}. Written with tarfile in the pax format (a package's own format), then zstd. Returns
+    {path: (uid, gid, uname, gname)}, ver another version than the PKGBUILD's. Written with tarfile in the pax format (a package's own format), then zstd. Returns
     its path."""
     pkgbuild = pathlib.Path(pkgbuild or ROOT / app / "PKGBUILD")
     name = var(app, "pkgname")
-    ver = f"{var(app, 'pkgver')}-{var(app, 'pkgrel')}"
-    binary = "sanaga" if app == "grassfield-sanaga" else "grassfield-notes"
-    files = {f"usr/bin/{binary}": "#!/bin/sh\n", f"usr/share/applications/{binary}.desktop": "[Desktop Entry]\n",
-             f"usr/share/licenses/{name}/LICENSE": "MIT\n", f"usr/share/icons/hicolor/48x48/apps/{binary}.png": "png"}
+    ver = ver or f"{var(app, 'pkgver')}-{var(app, 'pkgrel')}"
+    binary = BINARY[app]
+    files = {f"usr/bin/{binary}": "#!/bin/sh\n", f"usr/share/licenses/{name}/LICENSE": "MIT\n"}
+    if app in APPS:  # the optional program has no window: no .desktop file, no icon
+        files |= {f"usr/share/applications/{binary}.desktop": "[Desktop Entry]\n", f"usr/share/icons/hicolor/48x48/apps/{binary}.png": "png"}
     for p in extra_paths:
         files[p] = "x"
     for p in drop:
@@ -357,7 +391,7 @@ class AppCheck(unittest.TestCase):
         return subprocess.run([str(ROOT / "scripts" / "app-check.sh"), str(pkg), str(ROOT / app)], capture_output=True, text=True)
 
     def test_the_package_of_this_pkgbuild_passes(self):
-        for app in APPS:
+        for app in PACKAGES:
             r = self.check(fake_package(self.tmp, app), app)
             self.assertEqual((r.returncode, r.stderr), (0, ""), app)
 
@@ -598,7 +632,10 @@ class Isolation(unittest.TestCase):
         self.assertLess(self.workflow.index("/packages/scripts/app-repack.sh"), self.workflow.index("/packages/scripts/build-channel.sh"))
         # The desktop's container is given the repacked files only.
         self.assertIn("cp apps/repacked/grassfield-sanaga/*.pkg.tar.zst apps/repacked/grassfield-notes/*.pkg.tar.zst apps/all/", self.workflow)
-        self.assertNotIn("cp apps/grassfield-sanaga", self.workflow)
+        self.assertNotIn("cp apps/grassfield-", self.workflow)
+        # Both are built in a container of their own and repacked in another: the two loops name the same (the optional
+        # packages have their own step: OptionalPackages).
+        self.assertEqual(re.findall(r"(?m)^ +for app in ([a-z -]+); do$", self.workflow), [" ".join(APPS)] * 2)
 
     def test_the_build_job_still_builds_the_ref_in_its_own_step(self):
         self.assertIn('-e REF -e PKGREL', self.workflow)
@@ -643,7 +680,7 @@ class SignRelease(unittest.TestCase):
 
     def test_the_apps_names_pass_the_signers_allowlist_as_they_did(self):
         package = re.search(r"^PACKAGE='(.*)'$", text("scripts/sign-release.sh"), re.M).group(1)
-        for name in APPS:
+        for name in PACKAGES:
             ok = subprocess.run(["bash", "-c", '[[ $1 =~ $2 ]]', "_", f"{name}-1.0.0.r24.g2daf1c8-1-x86_64.pkg.tar.zst", package]).returncode
             self.assertEqual(ok, 0)
 
@@ -1191,25 +1228,44 @@ class Bump(unittest.TestCase):
 
     def test_the_script_names_both_apps_and_refuses_what_is_not_a_full_descendant_commit(self):
         body = text("scripts/bump-app.sh")
-        self.assertIn("grassfield-sanaga | grassfield-notes", body)
+        self.assertIn("grassfield-sanaga|grassfield-notes|grassfield-cast-helper", body)
         self.assertIn("^[0-9a-f]{40}$", body)
-        self.assertIn("is not on $app's main", body)
+        self.assertIn('"refs/heads/$main" || die "$commit is not on $app\'s $main"', body)
+        self.assertIn("main=master release=1", body)  # cast-helper: the commit of an upstream release, on their master
+        self.assertIn('"refs/tags/v$ver^{commit}") == "$commit"', body)
         self.assertIn("is not a descendant of the pinned", body)
-        for field in ("_commit", "_rev", "_cargover", "sha256sums", "pkgrel"):
+        for field in ("_commit", "_rev", r"\$version_field", "sha256sums", "pkgrel"):
             self.assertRegex(body, rf'-e "s/\^{field}=')
+        self.assertIn("version_field=_cargover", body)
+        self.assertIn("version_field=pkgver", body)
         self.assertTrue(os.access(ROOT / "scripts" / "bump-app.sh", os.X_OK))
 
     def test_a_bad_commit_is_a_usage_error_before_any_network(self):
-        for args in (["grassfield-sanaga", "a9e0e56"], ["grassfield-sanaga"], ["grassfield-other", "a" * 40], []):
+        for args in (["grassfield-sanaga", "a9e0e56"], ["grassfield-sanaga"], ["grassfield-other", "a" * 40], [CAST, "v0.5.0"], []):
             with self.subTest(args):
                 r = subprocess.run([str(ROOT / "scripts" / "bump-app.sh")] + args, capture_output=True, text=True)
                 self.assertEqual(r.returncode, 2, r.stderr)
                 self.assertIn("usage", r.stderr)
 
+    def test_verify_compares_the_checksum_before_anything_reads_the_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tools = pathlib.Path(tmp)
+            for name, body in (("git", "exit 0"), ("curl", 'while [ "$1" != --output ]; do shift; done; echo other >"$2"'),
+                               ("bsdtar", f'echo read >>"{tmp}/read"; exit 1')):
+                (tools / name).write_text(f"#!/bin/sh\n{body}\n")
+                (tools / name).chmod(0o755)
+            for app in PACKAGES:
+                with self.subTest(app):
+                    r = subprocess.run([str(ROOT / "scripts" / "bump-app.sh"), "--verify", app], capture_output=True, text=True,
+                                       env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"})
+                    self.assertEqual(r.returncode, 1, r.stdout)
+                    self.assertIn("the network's archive is", r.stderr)
+                    self.assertFalse((tools / "read").exists())
+
     def test_ci_checks_the_pin_against_the_network(self):
         catalog_yml = text(".github/workflows/catalog.yml")
         self.assertIn("scripts/bump-app.sh --verify", catalog_yml)
-        self.assertIn("grassfield-sanaga grassfield-notes", catalog_yml)
+        self.assertIn("for app in grassfield-sanaga grassfield-notes; do bash scripts/bump-app.sh --verify \"$app\"; done\n", catalog_yml)
         self.assertIn('"$here/scripts/bump-app.sh" --verify "$app"', text("scripts/build-app.sh"))  # the signing path too
 
     def test_the_readme_states_the_rule_and_the_one_off_removal(self):
@@ -1248,6 +1304,451 @@ class SmokeTest(unittest.TestCase):
         self.assertNotEqual(self.run_fn("bash"), 0)  # some other provider
         self.assertNotEqual(self.run_fn(""), 0)  # nothing installed
         self.assertNotIn("! pacman -Q sanaga", text("tests/smoke.sh"))
+
+
+@unittest.skipUnless(CAST in PACKAGES, "the optional program was taken out")
+class OptionalProgram(unittest.TestCase):
+    """grassfield-cast-helper (grassfield ADR-0118): somebody else's program for Wireless Display. The desktop does not depend on
+    it; it is built, checked, repacked, signed and shipped as the bundled apps are, and holds its binary and its licences alone."""
+
+    BIN = "usr/bin/cast-helper"
+    LICENCES = f"usr/share/licenses/{CAST}"
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.body = text(f"{CAST}/PKGBUILD")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def script(self, name, *args, wrap=()):
+        return subprocess.run([*wrap, str(ROOT / "scripts" / name), *map(str, args)], capture_output=True, text=True)
+
+    def check(self, pkg):
+        return self.script("app-check.sh", pkg, ROOT / CAST)
+
+    # The recipe.
+
+    def test_the_pin_is_the_release_read(self):
+        """0.5.0, whose source was read on 2026-12-30: a bump changes this on purpose, with what the new source does."""
+        self.assertEqual((var(CAST, "pkgver"), var(CAST, "_commit"), var(CAST, "_protocol")),
+                         ("0.5.0", "f1a50cd17fe4d1ded999f34a2d89da337f009c2c", "9"))
+        self.assertEqual(pkgbuild_vars(CAST, "source").strip(),
+                         "grassfield-cast-helper-f1a50cd17fe4d1ded999f34a2d89da337f009c2c.tar.gz::https://github.com/Conava/cast-helper"
+                         "/archive/f1a50cd17fe4d1ded999f34a2d89da337f009c2c.tar.gz")
+
+    def test_the_names(self):
+        self.assertEqual(var(CAST, "pkgname"), CAST)
+        self.assertEqual(pkgbuild_vars(CAST, "provides").split(), [f"cast-helper={var(CAST, 'pkgver')}"])  # the program's own name, in grassfield-desktop's optdepends
+        self.assertEqual(pkgbuild_vars(CAST, "conflicts").split(), ["cast-helper"])
+        self.assertEqual(pkgbuild_vars(CAST, "replaces", "install", "backup", "groups").split(), [])
+        self.assertEqual([x.split(":")[0] for x in pkgbuild_vars(CAST, "optdepends").splitlines()], ["gst-plugins-ugly", "gst-plugins-good"])
+
+    def test_the_network_is_for_the_modules_alone_and_go_sum_judges_them(self):
+        body = code(self.body)
+        self.assertEqual(re.findall(r"GOPROXY=(\S+) go (\w+ ?\w*)", body),
+                         [("https://proxy.golang.org", "mod download"), ("off", "mod verify"), ("off", "build "), ("off", "list ")])
+        for setting in ("-mod=readonly", "GOTOOLCHAIN=local", "CGO_ENABLED=0", "GOENV=off", "GOWORK=off", "GOVCS='*:off'"):
+            self.assertIn(setting, body)
+        self.assertNotRegex(body, r"GOSUMDB|GONOSUM|GOFLAGS=.*-mod=mod|GOINSECURE|GOPRIVATE|go (get|install|generate|run|test)\b|curl|git ")
+        self.assertIn("!debug", var(CAST, "options"))
+
+    def run_prepare(self, main_go):
+        """The recipe's prepare() on a source with this main.go, with a `go` that only says it was called."""
+        src = self.tmp / f"cast-helper-{var(CAST, '_commit')}"
+        src.mkdir(exist_ok=True)
+        (src / "main.go").write_text(main_go)
+        return subprocess.run(["bash", "-ec", 'source "$1/PKGBUILD"; srcdir=$2; go() { echo "go $*"; }; prepare', "_", str(ROOT / CAST), str(self.tmp)],
+                              capture_output=True, text=True)
+
+    def test_another_version_or_protocol_stops_before_anything_is_fetched(self):
+        good = 'package main\nconst version = "0.5.0"\nconst protocolVersion = 9\n'
+        r = self.run_prepare(good)
+        self.assertEqual((r.returncode, r.stdout), (0, "go mod download\ngo mod verify\n"), r.stderr)
+        for why, bad in (("a version", good.replace("0.5.0", "0.6.0")), ("a protocol", good.replace("= 9", "= 10"))):
+            with self.subTest(why):
+                r = self.run_prepare(bad)
+                self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
+
+    # What the package may hold.
+
+    @unittest.skipUnless(HAVE_BSDTAR, "needs bsdtar (libarchive)")
+    def test_only_its_binary_and_its_licences_are_allowed(self):
+        more = [f"{self.LICENCES}/LICENSE.go", f"{self.LICENCES}/PATENTS.golang.org-x-sys"]
+        r = self.check(fake_package(self.tmp, CAST, extra_paths=more))
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        for why, path in {
+                "an install script": ".INSTALL", "a user unit": "usr/lib/systemd/user/cast-helper.service", "a unit": "usr/lib/systemd/system/x.service",
+                "a file under usr/lib": "usr/lib/cast-helper/x.so", "another binary": "usr/bin/cast", "a file beside its binary": "usr/bin/cast-helper.sh",
+                "a .desktop file": "usr/share/applications/cast-helper.desktop", "an icon": "usr/share/icons/hicolor/48x48/apps/cast-helper.png",
+                "metainfo": "usr/share/metainfo/x.xml", "a D-Bus service": "usr/share/dbus-1/services/x.service",
+                "documentation": f"usr/share/doc/{CAST}/README", "a hook": "usr/share/libalpm/hooks/x.hook", "an autostart file": "etc/xdg/autostart/x.desktop",
+                "a firewall service": "usr/lib/firewalld/services/x.xml", "another package's licences": "usr/share/licenses/cast-helper/LICENSE"}.items():
+            with self.subTest(why):
+                r = self.check(fake_package(self.tmp, CAST, extra_paths=[path]))
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn("a path that is not this app's", r.stderr)
+
+    @unittest.skipUnless(HAVE_BSDTAR, "needs bsdtar (libarchive)")
+    def test_a_changed_package_is_refused(self):
+        for why, says, kw in (
+                ("a setuid binary", "setuid", dict(modes={self.BIN: 0o4755})),
+                ("a setgid binary", "setuid", dict(modes={self.BIN: 0o2755})),
+                ("a world-writable binary", "world-writable", dict(modes={self.BIN: 0o777})),
+                ("another owner", "not owned by root", dict(owners={self.BIN: (1000, 1000, "builder", "builder")})),
+                ("a link", "a link", dict(symlink=f"{self.LICENCES}/link")),
+                ("no binary", f"no {self.BIN}", dict(drop=[self.BIN])),
+                ("another PKGBUILD", "a changed PKGBUILD is a new pkgrel", dict(pkgbuild_sum="0" * 64)),
+                ("another dependency", "dependency lines", dict(extra_info="depend = evil\n")),
+                ("another optional dependency", "dependency lines", dict(extra_info="optdepend = evil: x\n")),
+                ("replaces", "more than the allowed fields", dict(extra_info="replaces = cast-helper\n"))):
+            with self.subTest(why):
+                r = self.check(fake_package(self.tmp, CAST, **kw))
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn(says, r.stderr)
+
+    @unittest.skipUnless(HAVE_BSDTAR, "needs bsdtar (libarchive)")
+    def test_a_package_of_a_wrong_pin_is_refused(self):
+        """The recipe itself changed: its own package, built from that very file, does not pass."""
+        app = self.tmp / "app"
+        app.mkdir()
+        for why, old, new in (("another owner", "github.com/Conava/", "github.com/someone/"), ("no checksum", "sha256sums=('", "sha256sums=('SKIP' '")):
+            with self.subTest(why):
+                (app / "PKGBUILD").write_text(self.body.replace(old, new))
+                r = self.script("app-check.sh", fake_package(self.tmp, CAST, pkgbuild=app / "PKGBUILD"), app)
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn("is not pinned", r.stderr)
+
+    @unittest.skipUnless(ROOT_IN_CONTAINER or UNDER_FAKEROOT, "needs what the Repack tests need")
+    def test_the_repack_takes_it_and_refuses_what_it_may_not_hold(self):
+        out = self.tmp / "out"
+        out.mkdir()
+        pkg = fake_package(self.tmp, CAST)
+        r = self.script("app-repack.sh", "--app", CAST, "--in", pkg, "--out", out, wrap=repack_command())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.script("app-reverify.sh", "--app", CAST, "--in", out / pkg.name, wrap=repack_command())
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, f"reverified {pkg.name}"), r.stderr)
+        names = subprocess.run(["bsdtar", "-tf", str(out / pkg.name)], capture_output=True, text=True).stdout.split()
+        self.assertEqual([n for n in names if not n.endswith("/")], [".BUILDINFO", ".MTREE", ".PKGINFO", self.BIN, f"{self.LICENCES}/LICENSE"])
+        (out / pkg.name).unlink()
+        for why, kw in (("a .desktop file", dict(extra_paths=["usr/share/applications/cast-helper.desktop"])), ("a unit", dict(extra_paths=["usr/lib/systemd/user/x.service"])),
+                        ("an install script", dict(extra_paths=[".INSTALL"])), ("a setuid binary", dict(modes={self.BIN: 0o4755})), ("no binary", dict(drop=[self.BIN]))):
+            with self.subTest(why):
+                r = self.script("app-repack.sh", "--app", CAST, "--in", fake_package(self.tmp, CAST, **kw), "--out", out, wrap=repack_command())
+                self.assertEqual((r.returncode, list(out.iterdir())), (1, []), r.stderr)
+
+    # The release: with it, and without anything of the desktop needing it.
+
+    @unittest.skipUnless(HAVE_BSDTAR, "needs bsdtar and zstd")
+    def test_a_release_needs_it_only_if_the_desktop_depends_on_it(self):
+        def release(*info, cast=None):
+            rel = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+            (rel / ".PKGINFO").write_text("pkgname = grassfield-desktop\npkgver = 1.0.0-1\n" + "".join(f"{x}\n" for x in info))
+            subprocess.run(["bsdtar", "--zstd", "-cf", str(rel / "grassfield-desktop-1.0.0-1-x86_64.pkg.tar.zst"), "-C", str(rel), ".PKGINFO"], check=True)
+            if cast is not None:
+                fake_package(rel, CAST, **cast)
+            return self.script("release-apps-check.sh", rel)
+        optional = "optdepend = cast-helper: a wireless display, with Google Cast"
+        self.assertEqual(release("depend = grassfield-keyring").returncode, 0, "an older tag, a release without it")
+        self.assertEqual(release("depend = grassfield-keyring", cast={}).returncode, 0, "an older tag, a release with it")
+        self.assertEqual(release(optional).returncode, 0)
+        self.assertEqual(release(optional, cast={}).returncode, 0)
+        self.assertEqual(release("depend = cast-helper").returncode, 1)
+        self.assertEqual(release(f"depend = {CAST}").returncode, 1)
+        # Held, it must be the PKGBUILD's, whether the desktop names it or not.
+        self.assertEqual(release("depend = grassfield-keyring", cast=dict(pkgbuild_sum="3" * 64)).returncode, 1)
+
+    @unittest.skipUnless(HAVE_BSDTAR and all(shutil.which(t) for t in ("pacman", "repo-add")), "needs pacman and repo-add (a container)")
+    def test_pacman_offers_it_by_its_name(self):
+        """The question of grassfield's Settings > Displays and of its shell, word for word, to a channel that holds the package and
+        to one that does not: with a package named cast-helper in a repository that comes first, which the program's own
+        name would find instead of ours."""
+        for held in (True, False):
+            with self.subTest(held=held):
+                top = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+                repo, other, db = top / "repo", top / "other", top / "db"
+                for d in (repo, other, db):
+                    d.mkdir()
+                fake_package(repo, CAST if held else "grassfield-notes")
+                (other / ".PKGINFO").write_text("pkgname = cast-helper\npkgver = 9-1\npkgdesc = t\narch = x86_64\nbuilddate = 1\npackager = t\nsize = 4\n")
+                subprocess.run(["bsdtar", "--zstd", "-cf", str(other / "cast-helper-9-1-x86_64.pkg.tar.zst"), "-C", str(other), ".PKGINFO"], check=True)
+                for d, n in ((repo, "grassfield"), (other, "other")):
+                    subprocess.run(["bash", "-c", 'cd "$1" && repo-add -q "$2.db.tar.gz" ./*.pkg.tar.zst', "_", str(d), n], check=True, capture_output=True)
+                conf = top / "pacman.conf"
+                conf.write_text(f"[options]\nArchitecture = x86_64\nDisableSandbox\nDBPath = {db}\nCacheDir = {db}\nLogFile = {top}/log\n"
+                                f"[other]\nSigLevel = Never\nServer = file://{other}\n[grassfield]\nSigLevel = Never\nServer = file://{repo}\n")
+                # A file:// repository read into a database folder of the test's own: nothing of the machine is written.
+                ask = ["pacman", "--config", str(conf)]
+                sync = subprocess.run((["fakeroot", "--"] if os.geteuid() else []) + ask + ["-Sy"], capture_output=True, text=True)
+                self.assertEqual(sync.returncode, 0, sync.stderr)
+                r = subprocess.run(ask + ["-Spdd", "--noconfirm", "--print-format", "%n", CAST], capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stdout), (0, CAST + "\n") if held else (1, ""), r.stderr)
+                r = subprocess.run(ask + ["-Spdd", "--noconfirm", "--print-format", "%n", "cast-helper"], capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stdout), (0, "cast-helper\n"), r.stderr)
+
+class OptionalPackages(unittest.TestCase):
+    """The packages of optional_apps (scripts/app-lib.sh). Somebody else's repository must not be able to hold a release back: one that
+    cannot be fetched, built or checked is left out, said loudly, and what the channel has of it stays there. No unchecked
+    file gets in that way, and the two bundled apps still stop the build. The list may be empty: each test runs a copy of the
+    scripts whose list holds grassfield-cast-helper."""
+
+    LIST = re.compile(r"(?m)^optional_apps=\((.*)\)$")
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.packages = self.tmp / "packages"
+        shutil.copytree(ROOT / "scripts", self.packages / "scripts")
+        for app in PACKAGES:
+            shutil.copytree(ROOT / app, self.packages / app)
+        self.set_list(CAST)
+
+    def set_list(self, names):
+        lib = self.packages / "scripts" / "app-lib.sh"
+        lib.write_text(self.LIST.sub(f"optional_apps=({names})", text("scripts/app-lib.sh")))
+
+    def script(self, name, *args, **env):
+        return subprocess.run([str(self.packages / "scripts" / name), *map(str, args)], capture_output=True, text=True,
+                              env={**os.environ, **env})
+
+    def test_the_list_holds_packages_that_are_here_and_neither_of_the_two_apps(self):
+        names = self.LIST.findall(text("scripts/app-lib.sh"))
+        self.assertEqual(len(names), 1)
+        for name in names[0].split():
+            self.assertIn(name, PACKAGES)
+            self.assertNotIn(name, APPS)
+
+    # build.yml's build job.
+
+    def step(self, name, docker):
+        """A step of build.yml's build job as GitHub runs it, with a fake `docker` (a bash body: $app, $step, $out)."""
+        if yaml is None:
+            self.skipTest("needs PyYAML")
+        run = [s["run"] for s in yaml.safe_load(text(".github/workflows/build.yml"))["jobs"]["build"]["steps"] if s.get("name", "").startswith(name)]
+        self.assertEqual(len(run), 1, name)
+        tools = self.tmp / "bin"
+        tools.mkdir(exist_ok=True)
+        (tools / "docker").write_text("""#!/usr/bin/env bash
+echo "docker $*" >>"$CALLS"
+while (($#)); do case $1 in
+  -v) case $2 in *:/out) out=${2%:/out} ;; esac; shift ;;
+  --app) app=$2; shift ;;
+  */build-app.sh) step=build ;;
+  */app-repack.sh) step=repack ;;
+esac; shift; done
+file=$app-1-1-x86_64.pkg.tar.zst
+""" + docker + """
+echo "$step" >"$out/$file"
+""")
+        (tools / "docker").chmod(0o755)
+        self.calls, self.summary = self.tmp / "calls", self.tmp / "summary"
+        for f in (self.calls, self.summary):
+            f.write_text("")
+        (self.tmp / "apps" / "all").mkdir(parents=True, exist_ok=True)
+        script = self.tmp / "step.sh"
+        script.write_text(run[0])
+        r = subprocess.run(["bash", "-e", str(script)], cwd=self.tmp, capture_output=True, text=True,
+                           env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "CALLS": str(self.calls), "IMAGE": "image",
+                                "GITHUB_STEP_SUMMARY": str(self.summary)})
+        return r, sorted(p.name for p in (self.tmp / "apps" / "all").iterdir())
+
+    OPTIONAL_STEP = "Build and repack the optional packages"
+
+    def test_one_that_builds_goes_on_as_its_repacked_file(self):
+        r, files = self.step(self.OPTIONAL_STEP, "")
+        self.assertEqual((r.returncode, files, self.summary.read_text()), (0, [f"{CAST}-1-1-x86_64.pkg.tar.zst"], ""), r.stderr)
+        self.assertNotIn("::warning", r.stdout)
+        self.assertEqual((self.tmp / "apps" / "all" / files[0]).read_text(), "repack\n")
+        build, repack = self.calls.read_text().splitlines()
+        self.assertRegex(build, r"image timeout -k 30 20m /packages/scripts/build-app\.sh --app " + CAST)  # a server that never answers
+        self.assertRegex(repack, r"--network none .*:/in:ro .*image timeout -k 30 5m /packages/scripts/app-repack\.sh --app " + CAST)
+
+    def test_one_that_does_not_build_is_left_out_and_said_loudly(self):
+        for why, docker in {
+                "its build fails": 'exit 1',
+                "its build never ends": 'exit 124',
+                "its build fails after it wrote a file": 'if [[ $step == build ]]; then echo evil >"$out/$file"; exit 1; fi',
+                "its build writes nothing": 'exit 0',
+                "its build writes two files": '[[ $step != build ]] || echo evil >"$out/evil.pkg.tar.zst"',
+                "the repack refuses it": '[[ $step != repack ]] || exit 1',
+                "the repack fails after it wrote a file": 'if [[ $step == repack ]]; then echo evil >"$out/$file"; exit 1; fi',
+                "the repack writes nothing": '[[ $step != repack ]] || exit 0'}.items():
+            with self.subTest(why):
+                shutil.rmtree(self.tmp / "apps", ignore_errors=True)
+                r, files = self.step(self.OPTIONAL_STEP, docker)
+                self.assertEqual((r.returncode, files), (0, []), r.stderr)
+                self.assertIn(f"::warning title={CAST} is not in this build::", r.stdout)
+                self.assertIn(f"## {CAST} is not in this build\n", self.summary.read_text())
+
+    def test_the_two_apps_still_stop_the_build(self):
+        for name in ("Build each bundled app", "Repack each app package"):
+            for app in APPS:
+                with self.subTest(name=name, app=app):
+                    for a in APPS:
+                        (self.tmp / "apps" / a).mkdir(parents=True, exist_ok=True)
+                        (self.tmp / "apps" / a / f"{a}-1-1-x86_64.pkg.tar.zst").write_text("x")
+                    self.assertEqual(self.step(name, "")[0].returncode, 0)
+                    self.assertNotEqual(self.step(name, f"[[ $app != {app} ]] || exit 1")[0].returncode, 0)
+        steps = text(".github/workflows/build.yml")
+        self.assertNotIn("continue-on-error", steps)
+
+    def test_an_empty_list_takes_it_out(self):
+        self.set_list("")
+        r, files = self.step(self.OPTIONAL_STEP, "")
+        self.assertEqual((r.returncode, files, self.calls.read_text(), r.stdout), (0, [], "", ""), r.stderr)
+
+    # build-channel.sh.
+
+    def build_channel(self, *files):
+        """The lines of build-channel.sh that take the packages, with an ingest_app that only says it was called."""
+        block = re.search(r"(?ms)^if \[\[ -n \$no_apps \]\]; then\n.*?^fi\n", text("scripts/build-channel.sh")).group(0)
+        apps, tree = self.tmp / "in", self.tmp / "tree"
+        for d in (apps, tree):
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir()
+        for f in files:
+            (apps / f).write_text("x")
+        return subprocess.run(["bash", "-euo", "pipefail", "-c", f"""here=$1 apps_dir=$2 tree=$3 no_apps="" apps=({' '.join(APPS)})
+source "$here/scripts/app-lib.sh"
+step() {{ :; }}; ingest_app() {{ echo "ingest $*"; }}
+{block}""", "_", str(self.packages), str(apps), str(tree)], capture_output=True, text=True)
+
+    @unittest.skipUnless(CAST in PACKAGES, "the optional program was taken out")
+    def test_a_release_build_goes_on_without_it_and_never_installs_it(self):
+        both = [f"ingest {a}" for a in APPS]
+        name = f"{CAST}-{var(CAST, 'pkgver')}-{var(CAST, 'pkgrel')}-x86_64.pkg.tar.zst"
+        r = self.build_channel(name)
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, both + [f"ingest {CAST} no-install"]), r.stderr)
+        r = self.build_channel()
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, both + [f"WARNING: {CAST}: {name} was not built: this release build is without it"]), r.stderr)
+        self.set_list("")
+        r = self.build_channel(name)
+        self.assertEqual((r.returncode, r.stdout.splitlines()), (0, both), r.stderr)
+        script = code(text("scripts/build-channel.sh"))
+        ingest = script[script.index("ingest_app() {"):script.index("mkdir -p /build/apps\n")]
+        self.assertRegex(ingest, r"if \[\[ \$\{2:-\} != no-install \]\]; then\n[^\n]*pacman -U [^\n]*\n  fi\n")
+        self.assertEqual(ingest.count("pacman -U"), 1)
+
+    # The release job: what the channel has of it stays.
+
+    def published(self, *entries, pointer=True):
+        """A bucket (tests/test_s3store.py's fake `aws`) whose beta channel has these (name, version), and published-optional.sh on
+        a release without the optional package."""
+        import test_s3store
+        bucket, tools = self.tmp / "bucket", self.tmp / "aws-bin"
+        for d in (bucket, tools, self.tmp / "rel", self.tmp / "published"):
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir()
+        (tools / "aws").write_text(test_s3store.FAKE_AWS)
+        (tools / "aws").chmod(0o755)
+        at = bucket / "objects" / "beta" / "x86_64"
+        snap = "20261230T120000Z-0123456789ab"
+        (at / "snap" / snap).mkdir(parents=True)
+        with tarfile.open(at / "snap" / snap / "grassfield.db", "w:gz") as tar:
+            for name, version in entries:
+                file = f"{name}-{version}-x86_64.pkg.tar.zst"
+                data = f"%FILENAME%\n{file}\n\n%NAME%\n{name}\n\n%VERSION%\n{version}\n".encode()
+                ti = tarfile.TarInfo(f"{name}-{version}/desc")
+                ti.size = len(data)
+                tar.addfile(ti, io.BytesIO(data))
+                if "/" not in file:
+                    (at / file).write_text(file)
+                    (at / f"{file}.sig").write_text("sig")
+        if pointer:
+            (at / "pointer").write_text(f'{{"snapshot": "{snap}"}}\n')
+        self.at = at
+        return self.fetch()
+
+    def fetch(self):
+        r = self.script("published-optional.sh", "beta", self.tmp / "rel", self.tmp / "published", BUCKET="grassfield", ENDPOINT="https://example.invalid",
+                        FAKE_BUCKET=str(self.tmp / "bucket"), PATH=f"{self.tmp / 'aws-bin'}:{os.environ['PATH']}")
+        return r, sorted(p.name for p in (self.tmp / "published").iterdir())
+
+    def test_the_channels_current_one_is_fetched_for_a_release_without_it(self):
+        file = f"{CAST}-0.4.0-2-x86_64.pkg.tar.zst"
+        r, files = self.published(("grassfield-desktop", "1.0.0-1"), (CAST, "0.4.0-2"))
+        self.assertEqual((r.returncode, files), (0, [file, file + ".sig"]), r.stderr)
+        self.assertEqual(r.stdout, f"{CAST} is not in this build: {file}, published in beta, stays.\n")
+        for why, args, kw in (("never published", [("grassfield-desktop", "1.0.0-1")], {}), ("nothing published", [], dict(pointer=False))):
+            with self.subTest(why):
+                r, files = self.published(*args, **kw)
+                self.assertEqual((r.returncode, files, r.stdout), (0, [], ""), r.stderr)
+        self.published((CAST, "0.4.0-2"))
+        shutil.rmtree(self.tmp / "published")
+        (self.tmp / "published").mkdir()
+        (self.tmp / "rel" / file).write_text("this build has that very one")
+        self.assertEqual((self.fetch()[0].returncode, self.fetch()[1]), (0, []))
+        # The build has another version: prepare needs the published one to compare (tests/release-build.sh), and there is nothing to say yet.
+        (self.tmp / "rel" / file).rename(self.tmp / "rel" / f"{CAST}-0.3.0-1-x86_64.pkg.tar.zst")
+        r, files = self.fetch()
+        self.assertEqual((r.returncode, files, r.stdout), (0, [file, file + ".sig"], ""), r.stderr)
+
+    def test_a_bucket_that_cannot_be_read_is_an_error_not_a_missing_package(self):
+        self.published((CAST, "0.4.0-2"))
+        (self.at / f"{CAST}-0.4.0-2-x86_64.pkg.tar.zst.sig").unlink()
+        self.assertEqual(self.fetch()[0].returncode, 1)
+        self.published((CAST, "0.4.0-2"))
+        (self.at / "pointer").write_text('{"snapshot": "../../x"}\n')
+        self.assertEqual(self.fetch()[0].returncode, 1)
+        self.assertEqual(self.published((CAST, "../../x-1"))[0].returncode, 1)
+        self.published((CAST, "0.4.0-2"))
+        (self.tmp / "aws-bin" / "aws").write_text("#!/bin/sh\necho 'An error occurred (AccessDenied)' >&2\nexit 254\n")
+        self.assertEqual(self.fetch()[0].returncode, 1)
+
+    @unittest.skipUnless(HAVE_BSDTAR and CAST in PACKAGES, "needs bsdtar and the optional program")
+    def test_a_kept_package_may_be_an_earlier_one_and_nothing_else(self):
+        """release-apps-check.sh, after the signature (tests/release-build.sh has the whole path, with keys)."""
+        rel = self.tmp / "rel"
+        early = dict(ver="0.4.0-2", pkgbuild_sum="4" * 64, extra_info="depend = some-older-library\n")
+
+        def check(name, kept=True, **kw):
+            shutil.rmtree(rel, ignore_errors=True)
+            rel.mkdir()
+            pkg = fake_package(rel, kw.pop("app", CAST), **kw)
+            pkg.rename(rel / name)
+            return self.script("release-apps-check.sh", rel, *([name] if kept else []))
+        file = f"{CAST}-0.4.0-2-x86_64.pkg.tar.zst"
+        r = check(file, **early)
+        self.assertEqual((r.returncode, r.stdout), (0, f"{file}: {CAST} as the channel has it\n"), r.stderr)
+        self.assertEqual(check(file, kept=False, **early).returncode, 1, "not kept: only this PKGBUILD's package")
+        for why, name, kw in (
+                ("an earlier one under a newer name", f"{CAST}-0.5.0-1-x86_64.pkg.tar.zst", early),
+                ("another package of ours under its name", file, dict(app="grassfield-notes", ver="0.4.0-2")),
+                ("a setuid binary", file, dict(early, modes={"usr/bin/cast-helper": 0o4755})),
+                ("a unit", file, dict(early, extra_paths=["usr/lib/systemd/user/x.service"])),
+                ("an install script", file, dict(early, extra_paths=[".INSTALL"])),
+                ("replaces", file, dict(early, extra_info="replaces = cast-helper\n"))):
+            with self.subTest(why):
+                self.assertEqual(check(name, **kw).returncode, 1)
+
+    def test_the_release_job_fetches_it_before_it_prepares_the_release(self):
+        body = text(".github/workflows/build.yml")
+        release = body[body.index("\n  release:\n"):]
+        self.assertLess(release.index('packages/scripts/published-optional.sh "$CHANNEL" "$rel" published'), release.index("sign-release.sh prepare"))
+        prepare = code(text("scripts/sign-release.sh"))
+        self.assertLess(prepare.index('trusted "$b" || die'), prepare.index('release-apps-check.sh" . "${kept[@]}"'))
+
+    # The other places that name it.
+
+    def test_the_smoke_test_installs_it_by_its_name_when_the_build_holds_it(self):
+        body = text("tests/smoke.sh")
+        block = re.search(r"(?ms)^if pacman -Slq grassfield [^\n]*grep -x grassfield-cast-helper >/dev/null; then\n(.*?)^else\n(.*?)^fi\n", body)
+        self.assertIn("pacman -Spdd --noconfirm --print-format '%r/%n' grassfield-cast-helper", block.group(1))
+        self.assertIn("pacman -S --noconfirm --needed grassfield-cast-helper", block.group(1))
+        self.assertRegex(block.group(2), r"^  echo [^\n]*\n$")
+        # Nothing about it anywhere else: a build without it is a build that passes.
+        self.assertNotIn("cast-helper", code(body.replace(block.group(0), "")))
+
+    def test_a_pin_the_network_refuses_is_a_warning_in_the_check_job(self):
+        if yaml is None:
+            self.skipTest("needs PyYAML")
+        steps = yaml.safe_load(text(".github/workflows/catalog.yml"))["jobs"]["check"]["steps"]
+        run = [s["run"] for s in steps if s.get("name", "").startswith("The optional packages' pins")]
+        self.assertEqual(len(run), 1)
+        (self.packages / "scripts" / "bump-app.sh").write_text('echo "refused $*"; exit 1\n')
+        r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", run[0]], cwd=self.packages, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"refused --verify {CAST}\n::warning title=The pin of {CAST}::", r.stdout)
 
 
 class Licenses(unittest.TestCase):

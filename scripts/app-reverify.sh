@@ -15,14 +15,14 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 app="" in=""
-usage() { echo "usage: app-reverify.sh --app grassfield-sanaga|grassfield-notes --in PACKAGE" >&2; exit 2; }
+usage() { echo "usage: app-reverify.sh --app grassfield-sanaga|grassfield-notes|grassfield-cast-helper --in PACKAGE" >&2; exit 2; }
 die() { echo "app-reverify.sh: ${in##*/}: $*" >&2; exit 1; }
 while (($#)); do
   [[ $# -ge 2 ]] || usage
   case $1 in --app) app=$2 ;; --in) in=$2 ;; *) usage ;; esac
   shift 2
 done
-case $app in grassfield-sanaga | grassfield-notes) ;; *) usage ;; esac
+case $app in grassfield-sanaga | grassfield-notes | grassfield-cast-helper) ;; *) usage ;; esac
 [[ -f $in && ! -L $in ]] || usage
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

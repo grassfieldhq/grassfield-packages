@@ -8,7 +8,8 @@
 # Runs only as root inside a throwaway Arch container. Checks: the tree against the contract (check-tree.sh); the
 # [grassfield] section written by hand (the first installation of ADR-0033 b.3a) and `pacman -S` of grassfield-desktop,
 # grassfield-compositor and grassfield-icons with every signature required (grassfield-keyring, grassfield-sanaga and
-# grassfield-notes come as grassfield-desktop's dependencies, ADR-0033 O22 and ADR-0055); grassfield-update-check, as a user, answers
+# grassfield-notes come as grassfield-desktop's dependencies, ADR-0033 O22 and ADR-0055); grassfield-cast-helper, optional
+# (ADR-0118), is not among them and, if the build holds it, installs by its name; grassfield-update-check, as a user, answers
 # up-to-date; grassfield-channel-set reads the channel and, in a build that pins no key yet (O11), refuses to set
 # anything up; `pacman -Rns` leaves no [grassfield] line, no file and a working pacman. Exit 0 all PASS, 1 a FAIL.
 set -uo pipefail
@@ -79,6 +80,23 @@ state=$(runuser -u smoke -- env HOME=/home/smoke /usr/lib/grassfield/grassfield-
 expect "grassfield-update-check as a user: up-to-date ($state)" test "${state%% *}" == up-to-date
 expect "grassfield-channel-set reads the channel (custom: the Server is this test's, not the build's base)" \
   test "$(runuser -u smoke -- env HOME=/home/smoke grassfield-channel-set)" == custom
+# The optional program of Wireless Display (grassfield ADR-0118), if this build holds it (scripts/app-lib.sh, optional_apps: a build that failed, or a
+# name taken out of the list, leaves it out). Settings > Displays asks pacman for grassfield-cast-helper (the very command below) and
+# installs it by that name, ours: a `cast-helper` of another repository, today's or a later one, changes nothing here.
+if pacman -Slq grassfield 2>>"$log" | grep -x grassfield-cast-helper >/dev/null; then
+  expect "grassfield-cast-helper did not come with grassfield-desktop (optional)" bash -c '! pacman -Qq grassfield-cast-helper 2>/dev/null'
+  offered=$(pacman -Spdd --noconfirm --print-format '%r/%n' grassfield-cast-helper 2>>"$log")
+  expect "pacman -Spdd grassfield-cast-helper: the channel offers it ($offered)" test "$offered" == grassfield/grassfield-cast-helper
+  pacman -S --noconfirm --needed grassfield-cast-helper >>"$log" 2>&1
+  said=$(runuser -u smoke -- env HOME=/home/smoke cast-helper version 2>&1)
+  expect "pacman -S grassfield-cast-helper: it provides cast-helper, /usr/bin/cast-helper is its own and says its version ($said)" \
+    bash -c "$(declare -f only_provided_by)"'; only_provided_by cast-helper grassfield-cast-helper && pacman -Qqo /usr/bin/cast-helper | grep -qx grassfield-cast-helper &&
+      [[ $(pacman -Q grassfield-cast-helper) == "grassfield-cast-helper $1-"* ]]' _ "$said"
+  pacman -Rns --noconfirm grassfield-cast-helper >>"$log" 2>&1
+  expect "pacman -Rns grassfield-cast-helper: gone, grassfield-desktop stays" bash -c '! pacman -Qq grassfield-cast-helper 2>/dev/null && pacman -Qq grassfield-desktop >/dev/null'
+else
+  echo "NOTE: this build has no grassfield-cast-helper: nothing of it to test"
+fi
 if [[ -z $(sed -n 's/^GRASSFIELD_SIGNING_FINGERPRINT=//p' /usr/share/grassfield/pacman/repository.conf) ]]; then
   out=$(runuser -u smoke -- env HOME=/home/smoke grassfield-channel-set stable 2>&1)
   expect "a build that pins no key yet (O11): grassfield-channel-set stable refuses ('$out')" grep -q "no signing key in this build" <<<"$out"

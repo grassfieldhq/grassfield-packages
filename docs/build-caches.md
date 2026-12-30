@@ -57,6 +57,9 @@ throwaway key cannot sign what the release job takes from the bucket); the relea
 as they are (`sign-release.sh prepare --published`). Seeding the build's tree with the published apps is a possible later
 step, with its own review (a package signed by the project's key entering a build that holds none).
 
+`grassfield-cast-helper` (Go, README.md "The optional program") caches nothing either: its three modules are small and its build takes a few seconds. It is not
+in the pacman key: the desktop's container never installs it.
+
 ## The repack container (bundled apps) and its image
 
 `scripts/app-repack.sh` runs with no network, so no cache or download can reach it, and the libarchive and zstd it uses are

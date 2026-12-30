@@ -32,6 +32,7 @@ catalog of Grassfield Store.
 | `catalog/` | the Store catalog's sources: categories, sections, apps, icons, the pinned Omarchy release (`catalog/README.md`) |
 | `keyring/` | `grassfield-keyring`: `PKGBUILD`, its install script, and `grassfield.gpg`, `grassfield-trusted`, `grassfield-revoked` (empty; the owner's key since 2026-11-04), installed in Grassfield's private folder `/usr/share/grassfield/pacman-keyring/` (ADR-0033 b.2) |
 | `grassfield-sanaga/`, `grassfield-notes/` | the two bundled apps (grassfield ADR-0055), one `PKGBUILD` each, pinned to one commit of the app's `main` (see "Bundled apps" below). Top-level folders beside `keyring/`: they are packages built from other repositories' source, and each folder is exactly what `build-channel.sh` copies and builds |
+| `grassfield-cast-helper/` | the optional program of Wireless Display (grassfield ADR-0118), somebody else's: one `PKGBUILD` pinned to the commit of one of their releases (see "The optional program" below) |
 | `build/pacman.conf` | the build container's package set: Omarchy's own repository first, then its stable mirror, as an Omarchy stable machine has them, so Hyprland, Qt, KF6 and quickshell (from `[omarchy]`) are the versions Omarchy's stable users run (ADR-0033 f); `scripts/omarchy-trust.sh` trusts `[omarchy]`'s signer by Omarchy's pinned fingerprint, for the build and the smoke test; `build-channel.sh` installs a font of `[extra]` first (so `[omarchy]` does not answer qt6-webengine's `ttf-font`), checks that BUILD-DEPS records those versions and prints what came from `[omarchy]` |
 | `tools/publish.py` | the one serialized publisher of a channel (ADR-0033 h.2, ADR-0037 g): from the current snapshot, the newest release build and the catalog of `main`'s head, never backwards, immutable names, the pointer written only if it has not moved; ADR-0033 h.2's deliberate rollback (`--rollback-to`). Run by `publish.yml` against the bucket (`S3Store`, through `aws s3api`); the tests and the build's test trees use its local store |
 | `tools/catalog.py` | validates the sources, checks them against what they name, builds, signs and verifies the catalog (standard library) |
@@ -39,7 +40,7 @@ catalog of Grassfield Store.
 | `scripts/build-channel.sh` | one Grassfield tag or commit, built once → makepkg of grassfield's own PKGBUILD → signed packages → its **release build** for each channel it goes to (`releases/<channel>/<version>/`: packages, a database of this release alone, release notes, all signed), which the publisher reads → the channel tree made from them by `tools/publish.py`, for CI's artifact and the tests; grassfield-keyring is built once per version (reused only while it is still `keyring/`'s, the whole package); grassfield-sanaga and grassfield-notes come from `--apps`, built beforehand in a container each by `build-app.sh`, checked by `app-check.sh`, and reused from the tree when signed by the key and built from the very PKGBUILD in git; a release whose grassfield-desktop does not depend on grassfield-keyring is refused (grassfield ADR-0033 O22); throwaway keys only (it refuses to start beside the project's key) |
 | `scripts/bump-app.sh`, `scripts/app-check.sh` | `bump-app.sh <app> <commit>` moves an app's pin in one step (`--verify <app>` recomputes it from the network); `pin-check.sh` refuses an unpinned PKGBUILD; `build-app.sh` builds one app in its own container; `app-repack.sh` (with `app-lib.sh`) rebuilds each package canonically in a container with no network; `app-check.sh`, `app-ingest.sh` and `release-apps-check.sh` are the second check and the reuse rule between that container and the one that signs |
 | `scripts/omarchy-trust.sh` | `[omarchy]`'s package signer trusted in a throwaway container's pacman keyring as an Omarchy machine trusts it: the fingerprint Omarchy pins, the key fetched over HTTPS from keys.openpgp.org and used only if it is that one key alone; one step for `build-channel.sh` and `tests/smoke.sh` |
-| `scripts/sign-release.sh` | a tested release build signed with the project's key (the `release` job), in two steps so the key never meets anything that reads package contents: `prepare` without the key (a package already published used as it is, the keyring compared with `keyring/`, `repo-add`), `sign` with gpg only, on an allowlist of names |
+| `scripts/sign-release.sh` | a tested release build signed with the project's key (the `release` job), in two steps so the key never meets anything that reads package contents: `prepare` without the key (a package already published used as it is, the keyring compared with `keyring/`, `repo-add`), `sign` with gpg only, on an allowlist of names; `published-optional.sh` first fetches the channel's current file of an optional package, for a build that has none or an older one |
 | `scripts/notes.py` | `grassfield-notes.json` from grassfield's `packaging/release-notes/<VERSION>.{en,fr}.txt`, with the channel's earlier releases from the tag's own repository |
 | `scripts/check-tree.sh` | the tree against the contract: signatures (`--trusted`: by a key the shipped grassfield-keyring trusts, as a client checks them; `--keyring-src`: that keyring byte for byte `keyring/`'s), every package with the SHA-256 its database records, each snapshot's manifest, a release build holding nothing else, names, no `replaces=`, grassfield-desktop depending on grassfield-keyring, notes, no links |
 | `scripts/rollback.sh` | a deliberate rollback (ADR-0033 h.2, R4): the newer release builds withdrawn, so a later run does not put them back, then `tools/publish.py --rollback-to`, a new snapshot, never the pointer moved back |
@@ -51,7 +52,7 @@ catalog of Grassfield Store.
 | `.github/workflows/publish.yml` | the publishing job, one per channel, serialized (stable waits for the owner's approval): on a push to `main` or when a build completes, it publishes the latest state |
 | `edge/` | the Cloudflare Worker of `packages.grassfield.site` (ADR-0033 h.5): the fixed names answer the same 302 as `scripts/serve.py` from `<channel>/x86_64/pointer`, everything else is the bucket's object with the cache headers of h.5; `worker.test.mjs` checks it against `serve.py`; deployed by hand (`docs/first-run.md`) |
 | `docs/first-run.md` | the first publication, step by step |
-| `.github/workflows/poll.yml`, `watch-hyprland.yml` | the tag poll (every 10 minutes, on since 2026-11-05); the toolkit watch, daily (ADR-0033 f, ADR-0041 step 2a): compares the published build's Hyprland ABI stamp, quickshell and qt6-base with Omarchy's stable and rc channels, starts a pkgrel rebuild when stable moved (a suffixed release reaches beta by itself; a plain one waits for the owner's answer about stable) and opens an issue when only rc moved |
+| `.github/workflows/poll.yml`, `watch-hyprland.yml` | the tag poll (every 10 minutes, on since 2026-11-05); the toolkit watch, daily (ADR-0033 f, ADR-0041 step 2a): compares the published build's Hyprland ABI stamp, quickshell and qt6-base with Omarchy's stable and rc channels (and `grassfield-cast-helper` with its `PKGBUILD` and with stable's Go), starts a pkgrel rebuild when stable moved (a suffixed release reaches beta by itself; a plain one waits for the owner's answer about stable) and opens an issue when only rc moved |
 
 ## Bundled apps
 Grassfield's session ships two apps of its own: Sanaga (the default browser) and Grassfield Notes. Each is a package of
@@ -178,6 +179,67 @@ depends on them (grassfield ADR-0055).
   `docs/build-caches.md`): estimated at 15-25 minutes more for Sanaga (WebKitGTK bindings, thin LTO) and 10-15 for Notes on the 4-vCPU
   runner, on top of the 25-27 minutes of the desktop (measured here: Notes' release build and its 43 tests took about 15
   minutes on a laptop sharing its cores with another build; the first CI run gives the real figures).
+
+## The optional program
+Grassfield's Wireless Display sends a display to a Google Cast television with a program that is not ours, cast-helper
+(https://github.com/Conava/cast-helper, MIT, written in Go; grassfield ADR-0118). It is no part of the session:
+`grassfield-desktop` names it in its `optdepends`, and Settings › Displays installs it when the person asks.
+
+| Folder | Package | Provides | Installs |
+|---|---|---|---|
+| `grassfield-cast-helper/` | `grassfield-cast-helper` | `cast-helper` (and `conflicts=(cast-helper)`) | `/usr/bin/cast-helper` and `/usr/share/licenses/grassfield-cast-helper/`, nothing else: no unit, no install script, no `.desktop` file |
+
+- **The name.** Settings asks pacman for `grassfield-cast-helper` (`pacman -Spdd`, then Omarchy's `omarchy-pkg-add`): by that
+  name nothing of another repository can be taken for it. It also provides `cast-helper`, the program's own name, and
+  conflicts with it: the packages of the AUR own the same `/usr/bin/cast-helper`.
+- **Everything of "Bundled apps" holds for it**: the pinned commit and checksum (`pin-check.sh` takes each package's source
+  from its one repository, named in `scripts/app-lib.sh`), a container of its own with no sudoers entry and a scrubbed
+  environment, the canonical repack with no network, `app-check.sh`, the reuse rule, `release-apps-check.sh`, the signature.
+  What its package may hold is shorter: its binary and its licences.
+- **A failure upstream never holds a release back.** Every build contacts somebody else's repository, which may go away,
+  change or not answer. So it is built in a step of its own (`build.yml`), with a time limit: if its fetch, its build or a
+  check fails, the run says so in a warning and in its summary, and the release goes on without a new one. The release job
+  then puts the channel's current package in the release (`published-optional.sh`, `sign-release.sh prepare`): the same file
+  with its signature, which a key of `keyring/` must have made, and nothing without one. So what people can install does not
+  disappear. The next build tries again. The two apps stop the build, as before.
+- **A bump already published is never reverted.** If the version in git goes back, the channel keeps its newer package the
+  same way, with a warning. To replace a bad one, raise the version; or empty the list (below).
+- **The desktop does not depend on it**: its container signs the package and never installs it, whatever the tag. If
+  `grassfield-desktop` ever *depended* on it, a release would have to hold it (`release-apps-check.sh`).
+- **To take it out**, empty `optional_apps` in `scripts/app-lib.sh`, nothing else: the workflows, `tests/smoke.sh` and the
+  unit tests follow that list. The next release no longer has it; machines that have the package keep it.
+- **The pin** is the commit of an upstream release: `bump-app.sh` and its `--verify` want the commit to be the one of their
+  tag `vX.Y.Z`, on their `master`, with X.Y.Z in its `main.go`; `pkgver` is that version.
+
+      scripts/bump-app.sh grassfield-cast-helper <full 40-hex commit of the release's tag>
+
+  The recipe's `_protocol` is the protocol Grassfield was written against. A bump leaves it, and the build fails if the new
+  source speaks another one. Before a bump somebody reads upstream's changes between the two commits, as for the apps
+  (grassfield ADR-0055 D-5), for what the next points list. In the check job a pin that `--verify` refuses is a warning only
+  (their repository must not stop our other changes): the reviewer of a bump runs `--verify` and looks for it.
+- **What a television gets.** The picture of the display **and all the sound of the computer**, calls included (Grassfield
+  asks for the sound on the television). For a network the person trusts; on another one, a cable.
+- **What 0.5.0 does** (its source read on 2026-12-30; a bump says what changed here). No download, no update of itself, no
+  telemetry, no shell. It runs `pw-metadata` (the sound), `heif-dec` (photos) and, for AirPlay, a second program that this
+  repository does not have, looked for in `PATH` and in the person's own folders. While a list of televisions is open it asks
+  Avahi; it also searches by multicast on every local network (from UDP 47831, for speakers and players Grassfield does not
+  show) and reads over HTTP the description each device that answers points to, on that same network only. For a display it
+  opens every connection itself. It shows itself on the session bus as a media player whose Pause ends the display.
+- **What it can do that Grassfield never asks for.** `install-missing` runs `sudo pacman`, `paru` or `yay`, and `sudo
+  systemctl enable --now avahi-daemon`. A YouTube link contacts youtube.com. Files are handed to a television from TCP 47830,
+  the only port it listens on for connections.
+- **The Go modules** (three) are fetched as the crates are: `prepare()` alone uses the network, `go mod download` from
+  proxy.golang.org, each module checked against the `go.sum` of the pinned archive; then `GOPROXY=off`, and `-mod=readonly`
+  refuses a module `go.sum` does not name. The toolchain is the installed `go` (`GOTOOLCHAIN=local`: go.mod cannot bring
+  another). Unlike a crate, a Go module runs nothing while it is compiled, and cgo is off. `check()` starts the program once:
+  its version, its protocol, and that nothing of `depends` is missing. The licence files of the three modules and Go's own
+  are in the package.
+- **A security fix of Go itself** (its library is in the binary) reaches people only with a new `pkgrel`: a package already
+  published keeps its bytes.
+- **The daily toolkit watch** opens an issue when the published package was built with another Go than Omarchy's stable
+  mirror has, when its version is not the `PKGBUILD`'s, or when the channel lacks it although its desktop offers it. After a
+  bump that is normal until the channel's next release; after a release it means that the build left the package out.
+- **Time**: about a minute and a half, most of it pacman's.
 
 ## Status
 Going live, unannounced, by the owner's decision of 2026-11-04: the repository is public and its packages are served at

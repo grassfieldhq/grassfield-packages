@@ -4,8 +4,13 @@ workflow and open an issue. Each guard is a function of the parsed YAML that ret
 file (no problem) and on mutations of it (a problem each).
 """
 import copy
+import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 try:
@@ -75,6 +80,19 @@ class WatchWorkflow(unittest.TestCase):
         d = copy.deepcopy(self.doc())
         del d["jobs"]["watch"]["steps"][0]["with"]
         self.assertTrue(problems(d))
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq (the GitHub runner has it)")
+    def test_eachIssueIsOpenedOnceByItsTitle(self):
+        """The step's own lines, with a fake `gh` that has the first issue open already."""
+        run = [s["run"] for s in self.doc()["jobs"]["watch"]["steps"] if s.get("name", "").startswith("Start the rebuild")][0]
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / "gh").write_text('#!/bin/sh\ncase "$1 $2" in "issue list") echo "one" ;;\n'
+                                                  '"issue create") echo "$4" >>made; cat >>made ;; esac\n')
+            (pathlib.Path(tmp) / "gh").chmod(0o755)
+            (pathlib.Path(tmp) / "watch.json").write_text(json.dumps(
+                {"rebuild": [], "issue": {"title": "one", "body": "a"}, "program": {"title": "two", "body": "b\nc"}}))
+            subprocess.run(["bash", "-e", "-c", run], cwd=tmp, check=True, capture_output=True, env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"})
+            self.assertEqual((pathlib.Path(tmp) / "made").read_text(), "two\nb\nc\n")
 
     def test_theRebuildIsOnlyAnInputOfTheBuildWorkflow(self):
         text = FILE.read_text()

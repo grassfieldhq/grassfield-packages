@@ -44,6 +44,16 @@ jobs:
         run: |
           for app in grassfield-sanaga grassfield-notes; do bash scripts/bump-app.sh --verify "$app"; done
 
+      # The optional packages' too (scripts/app-lib.sh). Somebody else's repository cannot stop our own changes: a warning.
+      - name: The optional packages' pins are releases of theirs, the same way (a warning, never a failure)
+        shell: bash
+        run: |
+          source scripts/app-lib.sh
+          for app in "${optional_apps[@]}"; do
+            bash scripts/bump-app.sh --verify "$app" ||
+              echo "::warning title=The pin of $app::bump-app.sh --verify refused it (this step's log): the next release build leaves it out."
+          done
+
       - name: Validate the sources
         run: python3 -I tools/catalog.py validate
 
